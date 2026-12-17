@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -149,8 +150,33 @@ var (
 	obstaclePattern = regexp.MustCompile("^[a-zA-Z0-9_-]{1,64}$")
 )
 
+const (
+	maxHistoryMessages = 1000
+	maxAnalystChars    = 400_000
+)
+
+// Keep a contiguous suffix. The empty array already accounts for both brackets.
+// Measure serialized events so escaped characters consume their actual JSON space.
+func (in Input) recentHistory(history []Event) []Event {
+	history = last(history, maxHistoryMessages)
+	in.Messages = []Event{}
+	remaining := maxAnalystChars - utf8.RuneCountInString(jsonText(in))
+	start := len(history)
+	for start > 0 {
+		size := utf8.RuneCountInString(jsonText(history[start-1]))
+		if start < len(history) {
+			size++ // comma between events
+		}
+		if size > remaining {
+			break
+		}
+		remaining -= size
+		start--
+	}
+	return history[start:]
+}
+
 func (m models) assess(g Event, h []Event, tick Event, previous []string) (d Decision, report string) {
-	h = last(h, 20)
 	d.Review = Review{Verdict: "SILENT", Reason: "ANALYST_ERROR", Sources: []string{tick.Id}}
 	if g.Id == "" {
 		d.Review.Reason = "NO_GOAL"
@@ -166,9 +192,10 @@ func (m models) assess(g Event, h []Event, tick Event, previous []string) (d Dec
 		Now:                tick.At,
 		OpenQuestions:      append([]string{}, tick.OpenQuestions...),
 		ConfirmedDecisions: append([]string{}, tick.ConfirmedDecisions...),
-		Messages:           h,
 	}
-	if len([]rune(jsonText(in))) > 24000 {
+	h = in.recentHistory(h)
+	in.Messages = h
+	if len(h) == 0 {
 		return d, "Наблюдение: превышен размер контекста"
 	}
 	raw, ok := m.analyst(in)

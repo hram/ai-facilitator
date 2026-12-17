@@ -6,9 +6,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func testDB(t *testing.T) journal {
@@ -115,8 +117,55 @@ func TestFailClosed(t *testing.T) {
 	m := models{func(Input) (string, bool) { t.Fatal("unexpected call"); return "", false }, nil}
 	m.assess(Event{}, es[1:7], es[7], nil)
 	m.assess(es[0], nil, es[7], nil)
-	es[1].Text = strings.Repeat("x", 24000)
+	es[6].Text = strings.Repeat("x", maxAnalystChars)
 	m.assess(es[0], es[1:7], es[7], nil)
+}
+
+func TestHistoryWindow(t *testing.T) {
+	es := events("examples/telegram-replay.jsonl")
+	h := make([]Event, 1001)
+	for i := range h {
+		h[i] = es[1]
+		h[i].Id = strconv.Itoa(i)
+	}
+	checkWindow := func(in Input) {
+		if len(in.Messages) != 1000 || in.Messages[0].Id != "1" || in.Messages[999].Id != "1000" {
+			t.Fatalf("unexpected window of %d messages", len(in.Messages))
+		}
+	}
+	m := models{
+		analyst: func(in Input) (string, bool) {
+			checkWindow(in)
+			return trim(read("fixtures/telegram-analysis.jsonl")), true
+		},
+		arbiter: func(in Input) (string, bool) {
+			checkWindow(in)
+			return trim(read("fixtures/telegram-review.jsonl")), true
+		},
+	}
+	d, _ := m.assess(es[0], h, es[7], nil)
+	if d.Review.Verdict != "SPEAK" {
+		t.Fatal(d)
+	}
+	m.analyst = constant(strings.Replace(trim(read("fixtures/telegram-analysis.jsonl")), `"3"`, `"0"`, 1))
+	d, _ = m.assess(es[0], h, es[7], nil)
+	if d.Review.Reason != "ANALYST_ERROR" {
+		t.Fatal("accepted excluded evidence")
+	}
+}
+
+func TestHistoryBudget(t *testing.T) {
+	h := []Event{{Id: "old", Text: "привет"}, {Id: "latest", Text: "текст <&>"}}
+	in := Input{Goal: "цель", Messages: h}
+	h[0].Text += strings.Repeat("я", maxAnalystChars-utf8.RuneCountInString(jsonText(in)))
+	if len(in.recentHistory(h)) != 2 {
+		t.Fatal("exact fit rejected")
+	}
+	h[0].Text += "!"
+	got := in.recentHistory(h)
+	if len(got) != 1 || got[0].Id != "latest" {
+		t.Fatal("latest message lost")
+	}
 }
 
 func TestLimits(t *testing.T) {
