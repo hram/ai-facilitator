@@ -1,0 +1,12 @@
+{"relation":"RELATED","situation":"REPETITION","facts":["M6"],"missing":"Выбрать один пример для сравнения","action":"ASK","question":"Какую задачу сравним при прежнем ревью?"}
+{"relation":"RELATED","situation":"INTERPRETATIONS","facts":["M4"],"missing":"Согласовать приоритет критериев","action":"ASK","question":"Какой критерий возьмём основным при сравнении форматов?"}
+{"relation":"RELATED","situation":"BLOCKER","facts":["M4"],"missing":"Уточнить шаг для получения доступа","action":"ASK","question":"Какой первый шаг поможет получить доступ к стенду?"}
+{"relation":"RELATED","situation":"BLOCKER","facts":["M3"],"missing":"Выбрать следующую проверку","action":"ASK","question":"Какую ещё проверку проведём для воспроизведения ошибки?"}
+{"relation":"RELATED","situation":"DISCUSSION","facts":["M3"],"missing":"","action":"OBSERVE","question":null}
+{"relation":"RELATED","situation":"DISCUSSION","facts":["M3"],"missing":"","action":"OBSERVE","question":null}
+{"relation":"RELATED","situation":"DISCUSSION","facts":["M2"],"missing":"","action":"OBSERVE","question":null}
+{"relation":"UNRELATED","situation":"OFF_TOPIC","facts":["M3"],"missing":"","action":"OBSERVE","question":null}
+{"relation":"RELATED","situation":"DISCUSSION","facts":["M2"],"missing":"","action":"OBSERVE","question":null}
+{"relation":"RELATED","situation":"DISCUSSION","facts":["M2"],"missing":"","action":"OBSERVE","question":null}
+{"relation":"RELATED","situation":"DISCUSSION","facts":["M3"],"missing":"","action":"OBSERVE","question":null}
+{"relation":"RELATED","situation":"DISCUSSION","facts":["M2"],"missing":"","action":"OBSERVE","question":null}

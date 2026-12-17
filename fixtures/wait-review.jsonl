@@ -1,0 +1,3 @@
+{"verdict":"WAIT","reason":"GIVE_TIME","sources":["A6"],"obstacle":"example"}
+{"verdict":"SPEAK","reason":"NO_EXAMPLE","sources":["A6"],"obstacle":"example"}
+{"verdict":"SPEAK","reason":"NO_EXAMPLE","sources":["W1"],"obstacle":"example"}

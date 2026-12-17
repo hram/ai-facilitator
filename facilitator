@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+umask 077
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+bin="$root/build/facilitator"
+for src in "$root"/*.go "$root"/prompts/*.txt "$root"/go.mod "$root"/go.sum; do
+    case "$src" in *_test.go) continue ;; esac
+    if [ ! -x "$bin" ] || [ "$src" -nt "$bin" ]; then
+        command -v go >/dev/null || { echo "Для сборки нужен Go 1.26 или новее" >&2; exit 1; }
+        (cd "$root" && CGO_ENABLED=0 GOMAXPROCS=${GOMAXPROCS:-2} GOMEMLIMIT=${GOMEMLIMIT:-512MiB} go build -p 1 -ldflags="-s -w" -o "$bin" .)
+        break
+    fi
+done
+if [ -f "$root/.env" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            TELEGRAM_MODE=*|TELEGRAM_ALLOWED_CHATS=*|TELEGRAM_BOT_TOKEN=*|TELEGRAM_DB=*|SHADOW_ALLOWED_BASE_URL=*|RETENTION_DAYS=*|TEAM_ZONE=*|TELEGRAM_LEADERS=*|TELEGRAM_USERNAME=*|WORK_START=*|WORK_END=*|PAUSE_SECONDS=*|INTERVAL_SECONDS=*|DAILY_LIMIT=*|OBSTACLE_LIMIT=*|RETRY_SECONDS=*|MAX_RETRIES=*|REPLAY_LATENCY_SECONDS=*)
+                name=${line%%=*}
+                if ! printenv "$name" >/dev/null; then export "$line"; fi ;;
+            LLM_API_KEY=*) LLM_API_KEY=${LLM_API_KEY-${line#*=}}; export LLM_API_KEY ;;
+            ALLOW_EXTERNAL_LLM=*) ALLOW_EXTERNAL_LLM=${ALLOW_EXTERNAL_LLM-${line#*=}}; export ALLOW_EXTERNAL_LLM ;;
+            LLM_BASE_URL=*) LLM_BASE_URL=${LLM_BASE_URL-${line#*=}}; export LLM_BASE_URL ;;
+            LLM_MODEL=*) LLM_MODEL=${LLM_MODEL-${line#*=}}; export LLM_MODEL ;;
+        esac
+    done < "$root/.env"
+fi
+exec "$bin" "$@"

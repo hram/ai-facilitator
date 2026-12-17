@@ -1,0 +1,12 @@
+build/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.db
+*.db-*
+*.sqlite*
+.idea/
+reports/
+pilot-data/
