@@ -49,12 +49,12 @@ func TestMemoryRestartAndDialogue(t *testing.T) {
 			}, false)
 		}
 	})
-	h.dialogue = func(in Input) (string, bool) {
+	h.dialogue = func(in Input) modelCompletion {
 		if len(in.Memory) != 1 || in.Memory[0].Text != "Первый вариант требовал платной лицензии." ||
 			slices.ContainsFunc(in.Messages, func(e Event) bool { return e.Id == "1" }) {
 			t.Fatal("expected memory with original outside raw history")
 		}
-		return `{"answer":"Первый вариант требовал платной лицензии.","sources":["1"]}`, true
+		return modelCompletion{text: `{"answer":"Первый вариант требовал платной лицензии.","sources":["1"]}`}
 	}
 	h.memoryModel = nil
 	h.queue = [][]update{{dialogueUpdate(h, 1002, "💬 @demo_bot Почему отказались от первого варианта?")}}

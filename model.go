@@ -36,9 +36,14 @@ type (
 )
 
 func post(endpoint string, body any, headers map[string]string, seconds int, result any) int {
+	status, _ := postDetailed(endpoint, body, headers, seconds, result)
+	return status
+}
+
+func postDetailed(endpoint string, body any, headers map[string]string, seconds int, result any) (int, string) {
 	req, err := http.NewRequest("POST", endpoint, strings.NewReader(jsonText(body)))
 	if err != nil {
-		return 0
+		return 0, "provider_request"
 	}
 	req.Header.Set("Content-Type", "application/json")
 	for k, v := range headers {
@@ -50,17 +55,20 @@ func post(endpoint string, body any, headers map[string]string, seconds int, res
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return 0
+		return 0, "provider_transport"
 	}
 	defer closeResource(res.Body)
 	if res.StatusCode != 200 {
-		return res.StatusCode
+		return res.StatusCode, ""
 	}
 	b, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
-	if err != nil || json.Unmarshal(b, result) != nil {
-		return 0
+	if err != nil {
+		return 0, "provider_transport"
 	}
-	return 200
+	if json.Unmarshal(b, result) != nil {
+		return 0, "provider_envelope"
+	}
+	return 200, ""
 }
 
 func modelFor(name string, arbiter bool) model {
@@ -95,6 +103,22 @@ func realModel(prompt string) model {
 }
 
 func observedModel(prompt string, observe func(*modelUsage)) model {
+	complete := completionModel(prompt, 120, observe)
+	return func(in Input) (string, bool) {
+		result := complete(in)
+		return result.text, result.failure == ""
+	}
+}
+
+type modelCompletion struct {
+	text      string
+	failure   string
+	retryable bool
+}
+
+type completion func(Input) modelCompletion
+
+func completionModel(prompt string, timeoutSeconds int, observe func(*modelUsage)) completion {
 	base := env("LLM_BASE_URL", defaultURL)
 	u, err := url.Parse(base)
 	require(err == nil && u.User == nil && u.Hostname() != "" &&
@@ -107,12 +131,12 @@ func observedModel(prompt string, observe func(*modelUsage)) model {
 	opencode := strings.EqualFold(u.Hostname(), "opencode.ai")
 	require(!opencode || token != "", "Для OpenCode Go задайте LLM_API_KEY")
 	sessions := map[thread]string{}
-	return func(in Input) (string, bool) {
+	return func(in Input) modelCompletion {
 		headers := map[string]string{}
 		if token != "" {
 			headers["Authorization"] = "Bearer " + token
 		}
-		if opencode {
+		if opencode && len(in.Messages) > 0 {
 			k := in.Messages[len(in.Messages)-1].key()
 			if sessions[k] == "" {
 				sessions[k] = uuid.NewString()
@@ -140,14 +164,24 @@ func observedModel(prompt string, observe func(*modelUsage)) model {
 				Message struct{ Content string }
 			}
 		}
-		status := post(strings.TrimRight(base, "/")+"/chat/completions", body, headers, 120, &reply)
+		status, reason := postDetailed(strings.TrimRight(base, "/")+"/chat/completions", body, headers, timeoutSeconds, &reply)
 		if observe != nil {
 			observe(reply.Usage)
 		}
-		if status != 200 || len(reply.Choices) == 0 || reply.Choices[0].Finish == "length" {
-			return "", false
+		switch {
+		case status == 0:
+			return modelCompletion{failure: reason, retryable: reason != "provider_request"}
+		case status != 200:
+			return modelCompletion{failure: fmt.Sprintf("provider_http_%d", status), retryable: status == 408 || status == 429 || status >= 500}
+		case len(reply.Choices) == 0:
+			return modelCompletion{failure: "provider_no_choice", retryable: true}
+		case reply.Choices[0].Finish == "length":
+			return modelCompletion{failure: "provider_truncated", retryable: true}
+		case trim(reply.Choices[0].Message.Content) == "":
+			return modelCompletion{failure: "provider_empty", retryable: true}
+		default:
+			return modelCompletion{text: reply.Choices[0].Message.Content}
 		}
-		return reply.Choices[0].Message.Content, true
 	}
 }
 

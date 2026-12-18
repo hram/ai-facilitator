@@ -18,15 +18,16 @@ CREATE INDEX IF NOT EXISTS outbound_messages_chat_sequence
 `
 
 type outboundMessage struct {
-	Chat      int64    `json:"chat"`
-	Topic     int64    `json:"topic"`
-	At        string   `json:"at"`
-	Kind      string   `json:"kind"`
-	ReplyTo   int64    `json:"replyTo"`
-	MessageID int64    `json:"messageId,omitempty"`
-	Delivery  string   `json:"delivery"`
-	Text      string   `json:"text"`
-	Sources   []string `json:"sources,omitempty"`
+	Chat        int64    `json:"chat"`
+	Topic       int64    `json:"topic"`
+	At          string   `json:"at"`
+	Kind        string   `json:"kind"`
+	ReplyTo     int64    `json:"replyTo"`
+	MessageID   int64    `json:"messageId,omitempty"`
+	Delivery    string   `json:"delivery"`
+	Text        string   `json:"text"`
+	Sources     []string `json:"sources,omitempty"`
+	Diagnostics []string `json:"diagnostics,omitempty"`
 }
 
 func (j journal) outbound(chat int64, cutoff time.Time, count int) []outboundMessage {
@@ -34,11 +35,11 @@ func (j journal) outbound(chat int64, cutoff time.Time, count int) []outboundMes
         WHERE chat=? AND created_at>=? ORDER BY sequence DESC LIMIT ?`, chat, cutoff.Unix(), count)
 }
 
-func (b *bot) sendRecorded(kind string, topic, reply int64, text string, sources []string) bool {
+func (b *bot) sendRecorded(kind string, topic, reply int64, text string, sources []string, diagnostics ...string) bool {
 	now := b.now()
 	entry := outboundMessage{
 		Chat: b.chat, Topic: topic, At: stamp(now), Kind: kind, ReplyTo: reply,
-		Delivery: "UNKNOWN", Text: text, Sources: sources,
+		Delivery: "UNKNOWN", Text: text, Sources: sources, Diagnostics: diagnostics,
 	}
 	// Record the attempt before sending so a lost response does not imply failure.
 	sequence, err := exec(b.db, `INSERT INTO outbound_messages(chat,created_at,payload) VALUES(?,?,?)`,

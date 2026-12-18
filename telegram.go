@@ -48,7 +48,7 @@ type bot struct {
 	m                              models
 	memoryModel                    model
 	memoryRetry                    map[int64]time.Time
-	dialogue                       model
+	dialogue                       completion
 	summaryModel                   model
 	compact                        bool
 	requests                       []dialogueRequest

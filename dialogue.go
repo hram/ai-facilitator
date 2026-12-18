@@ -2,6 +2,7 @@ package main
 
 import (
 	_ "embed"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
@@ -27,8 +28,9 @@ type dialogueRequest struct {
 }
 
 type dialogueAnswer struct {
-	Answer  string
-	Sources []string
+	Answer      string
+	Sources     []string
+	Diagnostics []string
 }
 
 func (m message) mention(username string) (string, bool) {
@@ -127,21 +129,72 @@ func (b *bot) draftAnswer(r dialogueRequest, goal Event, history []Event) dialog
 		return dialogueAnswer{Answer: "В доступной истории этой темы недостаточно данных для ответа."}
 	}
 
-	raw, ok := b.dialogue(in)
-	var reply dialogueAnswer
-	if !ok || !strict(raw, &reply) || len(reply.Sources) > 5 {
-		return dialogueAnswer{Answer: "Не удалось подготовить ответ. Попробуйте ещё раз."}
+	var diagnostics []string
+	for attempt := 0; attempt < 2; attempt++ {
+		result := b.dialogue(in)
+		if result.failure != "" {
+			diagnostics = append(diagnostics, result.failure)
+			if !result.retryable {
+				break
+			}
+			in.ResponseCorrection = "Верни короткий ответ в одном JSON-объекте с полями answer и sources."
+			continue
+		}
+		reply, ok := parseDialogueAnswer(result.text)
+		if !ok {
+			diagnostics = append(diagnostics, "dialogue_schema")
+			in.ResponseCorrection = "Предыдущий ответ не разобран. Верни только JSON с непустым answer и массивом sources из ID входных сообщений."
+			continue
+		}
+		if !dialogueEvidence(reply.Sources, in) {
+			return dialogueAnswer{
+				Answer:      "В доступной истории этой темы недостаточно данных для ответа.",
+				Diagnostics: append(diagnostics, "dialogue_insufficient_sources"),
+			}
+		}
+		reply.Sources = reply.Sources[:min(5, len(reply.Sources))]
+		reply.Diagnostics = diagnostics
+		return reply
 	}
-	if trim(reply.Answer) == "" || !dialogueEvidence(reply.Sources, in) {
-		return dialogueAnswer{Answer: "В доступной истории этой темы недостаточно данных для ответа."}
+	text := "Не удалось получить ответ от модели. Попробуйте ещё раз."
+	if len(diagnostics) > 0 && diagnostics[len(diagnostics)-1] == "dialogue_schema" {
+		text = "Модель вернула ответ в неверном формате. Попробуйте переформулировать вопрос."
 	}
-	for _, id := range reply.Sources {
-		n, err := strconv.ParseInt(id, 10, 64)
-		if err != nil || n <= 0 {
-			return dialogueAnswer{Answer: "Не удалось проверить источники ответа."}
+	return dialogueAnswer{Answer: text, Diagnostics: diagnostics}
+}
+
+func parseDialogueAnswer(raw string) (dialogueAnswer, bool) {
+	raw = trim(raw)
+	for _, prefix := range []string{"```json", "```"} {
+		if body, ok := strings.CutPrefix(raw, prefix); ok {
+			if body, ok = strings.CutSuffix(body, "```"); ok {
+				raw = trim(body)
+			}
+			break
 		}
 	}
-	return reply
+	var fields struct {
+		Answer  string
+		Sources []json.RawMessage
+	}
+	if !strict(raw, &fields) || trim(fields.Answer) == "" || fields.Sources == nil {
+		return dialogueAnswer{}, false
+	}
+	result := dialogueAnswer{Answer: fields.Answer}
+	for _, source := range fields.Sources {
+		var id string
+		if err := json.Unmarshal(source, &id); err != nil {
+			id = string(source)
+		}
+		n, err := strconv.ParseInt(id, 10, 64)
+		if err != nil || n <= 0 {
+			return dialogueAnswer{}, false
+		}
+		if !slices.Contains(result.Sources, id) {
+			result.Sources = append(result.Sources, id)
+		}
+	}
+	return result, true
 }
 
 func (b *bot) topicMemory(k thread, goal string, history []Event) []memoryEntry {
@@ -219,7 +272,7 @@ func (b *bot) answerRequests() bool {
 			}
 			text += "\n\nИсточники\n" + strings.Join(sources, "\n")
 		}
-		b.sendRecorded(kind, r.event.Topic, r.messageID, text, reply.Sources)
+		b.sendRecorded(kind, r.event.Topic, r.messageID, text, reply.Sources, reply.Diagnostics...)
 	}
 	return true
 }

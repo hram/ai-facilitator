@@ -86,6 +86,7 @@ type Feedback struct {
 }
 
 type Input struct {
+	ResponseCorrection string         `json:"responseCorrection,omitempty"`
 	Progress           []contextStep  `json:"progress,omitempty"`
 	Period             *summaryWindow `json:"period,omitempty"`
 	ContextTruncated   bool           `json:"contextTruncated,omitempty"`

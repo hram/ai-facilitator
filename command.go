@@ -181,7 +181,7 @@ func serve(j journal, chat int64, days int, active bool) {
 		require(telegramUsernamePattern.MatchString(b.username), "Задайте TELEGRAM_USERNAME без @")
 		u, _ := url.Parse(base)
 		b.provider = u.Hostname()
-		b.dialogue = realModel(dialoguePrompt)
+		b.dialogue = completionModel(dialoguePrompt, 40, nil)
 		b.summaryModel = realModel(summaryPrompt)
 		b.start = env("WORK_START", "09:00")
 		b.end = env("WORK_END", "18:00")

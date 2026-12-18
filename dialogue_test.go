@@ -24,7 +24,7 @@ func TestDialogue(t *testing.T) {
 	otherTopic.Message.Topic = 8
 	question := dialogueUpdate(h, 3, "💬 @demo_bot Почему мы отказались от первого варианта?")
 	calls := 0
-	h.dialogue = func(in Input) (string, bool) {
+	h.dialogue = func(in Input) modelCompletion {
 		calls++
 		if in.Request != "💬   Почему мы отказались от первого варианта?" {
 			t.Fatalf("question: %q", in.Request)
@@ -32,7 +32,7 @@ func TestDialogue(t *testing.T) {
 		if len(in.Messages) != 1 || in.Messages[0].Id != "1" {
 			t.Fatalf("history: %v", in.Messages)
 		}
-		return `{"answer":"Первый вариант требовал платной лицензии.","sources":["1"]}`, true
+		return modelCompletion{text: `{"answer":"Первый вариант требовал платной лицензии.","sources":["1"]}`}
 	}
 
 	h.queue = [][]update{{history, otherTopic, question}}
@@ -65,7 +65,7 @@ func TestDialogueBoundaries(t *testing.T) {
 			q := dialogueUpdate(h, 2, "💬 @demo_bot Почему отказались?")
 			history := h.msg(1, 21, "Первый вариант отложили.")
 			calls := 0
-			h.dialogue = func(in Input) (string, bool) {
+			h.dialogue = func(in Input) modelCompletion {
 				calls++
 				if scenario == "pause" {
 					h.queue = append(h.queue, []update{h.msg(3, 21, "/pause")})
@@ -76,7 +76,7 @@ func TestDialogueBoundaries(t *testing.T) {
 					edit.Edit, edit.Message = edit.Message, nil
 					h.queue = append(h.queue, []update{edit})
 				}
-				return `{"answer":"Ответ без надёжных источников.","sources":["999"]}`, true
+				return modelCompletion{text: `{"answer":"Ответ без надёжных источников.","sources":["999"]}`}
 			}
 			switch scenario {
 			case "shadow":
