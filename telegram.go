@@ -13,18 +13,20 @@ type message struct {
 	Id    int64 `json:"message_id"`
 	Topic int64 `json:"message_thread_id"`
 	Chat  struct {
-		Id   int64
-		Type string
+		Id       int64
+		Type     string
+		Username string
 	}
 	From struct {
 		Id  int64
 		Bot bool `json:"is_bot"`
 	}
-	Sender any `json:"sender_chat"`
-	Date   int64
-	Edited int64 `json:"edit_date"`
-	Text   string
-	Reply  struct {
+	Sender   any `json:"sender_chat"`
+	Entities []messageEntity
+	Date     int64
+	Edited   int64 `json:"edit_date"`
+	Text     string
+	Reply    struct {
 		Id int64 `json:"message_id"`
 	} `json:"reply_to_message"`
 }
@@ -45,6 +47,8 @@ type bot struct {
 	z                              *time.Location
 	p                              policy
 	m                              models
+	dialogue                       model
+	requests                       []dialogueRequest
 	poll                           func(int64, int) ([]update, bool)
 	send                           func(int64, int64, string) bool
 }
@@ -150,6 +154,7 @@ func (b *bot) command(e Event, human bool) change {
 			"/pause останавливает вопросы и напоминания, "+
 			"/resume доступна ведущему. "+
 			"/goal — цель, /status — состояние. "+
+			"Упомяните меня в теме, чтобы задать вопрос по обсуждению. "+
 			"/steps — шаги, /step текст — черновик, /feedback Qномер помогло|лишнее|исказил смысл — отзыв. "+
 			"Сообщения хранятся локально %d дн., фрагменты получает %s. "+
 			"Об ошибке сообщите ведущему со ссылкой на сообщение.", b.days, b.provider))
@@ -196,7 +201,20 @@ func (b *bot) ingest(u update) {
 			if m.Reply.Id != 0 {
 				e.ReplyTo = fmt.Sprint(m.Reply.Id)
 			}
-			if b.active {
+			if u.Edit != nil {
+				b.cancelRequest(m.Id)
+			}
+			question, mentioned := m.mention(b.username)
+			switch {
+			case mentioned && !strings.HasPrefix(trim(e.Text), "/"):
+				command = true
+				if u.Edit != nil {
+					e.Text = "[сообщение заменено обращением к боту]"
+					command = false
+				} else if b.active && b.dialogue != nil && m.Sender == nil && !m.From.Bot && b.eligible(e) {
+					b.requests = append(b.requests, dialogueRequest{event: e, messageID: m.Id, question: question, linkPrefix: m.linkPrefix()})
+				}
+			case b.active:
 				command = strings.HasPrefix(trim(e.Text), "/")
 				if u.Edit == nil {
 					c = b.command(e, m.Sender == nil && !m.From.Bot)
@@ -307,6 +325,10 @@ func (b *bot) step(timeout int) bool {
 		b.cleanup = plus(now, 3600)
 	}
 	if b.active {
+		if !b.answerRequests() {
+			return false
+		}
+		now = b.now()
 		b.reminders()
 	}
 	latest := rows[Event](b.db, `(

@@ -1,0 +1,192 @@
+package main
+
+import (
+	_ "embed"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf16"
+)
+
+//go:embed prompts/dialogue-v1.txt
+var dialoguePrompt string
+
+type messageEntity struct {
+	Type   string
+	Offset int
+	Length int
+}
+
+type dialogueRequest struct {
+	event      Event
+	messageID  int64
+	question   string
+	linkPrefix string
+}
+
+type dialogueAnswer struct {
+	Answer  string
+	Sources []string
+}
+
+func (m message) mention(username string) (string, bool) {
+	if username == "" || len(m.Entities) == 0 {
+		return "", false
+	}
+	units := utf16.Encode([]rune(m.Text))
+	entities := slices.Clone(m.Entities)
+	slices.SortFunc(entities, func(a, b messageEntity) int {
+		if a.Offset < b.Offset {
+			return -1
+		}
+		if a.Offset > b.Offset {
+			return 1
+		}
+		return 0
+	})
+	var question strings.Builder
+	end := 0
+	for _, entity := range entities {
+		if entity.Type != "mention" || entity.Offset < end ||
+			entity.Offset > len(units) || entity.Length <= 0 ||
+			entity.Length > len(units)-entity.Offset {
+			continue
+		}
+		next := entity.Offset + entity.Length
+		if !strings.EqualFold(string(utf16.Decode(units[entity.Offset:next])), "@"+username) {
+			continue
+		}
+		question.WriteString(string(utf16.Decode(units[end:entity.Offset])))
+		question.WriteByte(' ')
+		end = next
+	}
+	if end == 0 {
+		return "", false
+	}
+	question.WriteString(string(utf16.Decode(units[end:])))
+	return trim(question.String()), true
+}
+
+func (m message) linkPrefix() string {
+	if m.Chat.Type != "supergroup" {
+		return ""
+	}
+	if m.Chat.Username != "" {
+		if !telegramUsernamePattern.MatchString(m.Chat.Username) {
+			return ""
+		}
+		return "https://t.me/" + m.Chat.Username + "/"
+	}
+	id, ok := strings.CutPrefix(strconv.FormatInt(m.Chat.Id, 10), "-100")
+	if !ok || id == "" {
+		return ""
+	}
+	return "https://t.me/c/" + id + "/"
+}
+
+func (b *bot) cancelRequest(id int64) {
+	b.requests = slices.DeleteFunc(b.requests, func(r dialogueRequest) bool {
+		return r.messageID == id
+	})
+}
+
+func (b *bot) dialogueHistory(r dialogueRequest) []Event {
+	cutoff := plus(b.now(), -86400*b.days)
+	return slices.DeleteFunc(b.db.history(r.event.Chat, r.event.Topic), func(e Event) bool {
+		return instant(e.At).Before(cutoff)
+	})
+}
+
+func (b *bot) draftAnswer(r dialogueRequest, goal Event, history []Event) dialogueAnswer {
+	switch {
+	case r.question == "":
+		return dialogueAnswer{Answer: "Задайте вопрос после упоминания, например «Почему мы отказались от первого варианта?»"}
+	case len(history) == 0:
+		return dialogueAnswer{Answer: "В доступной истории этой темы пока нет сообщений для ответа."}
+	}
+	in := Input{
+		Request:            r.question,
+		TimeZone:           b.z.String(),
+		Goal:               goal.Text,
+		Criterion:          goal.Criterion,
+		Deadline:           goal.Deadline,
+		Now:                stamp(b.now()),
+		OpenQuestions:      []string{},
+		ConfirmedDecisions: []string{},
+	}
+	in.Messages = in.recentHistory(history)
+	if len(in.Messages) == 0 {
+		return dialogueAnswer{Answer: "В доступной истории этой темы недостаточно данных для ответа."}
+	}
+
+	raw, ok := b.dialogue(in)
+	var reply dialogueAnswer
+	if !ok || !strict(raw, &reply) || len(reply.Sources) > 5 {
+		return dialogueAnswer{Answer: "Не удалось подготовить ответ. Попробуйте ещё раз."}
+	}
+	if trim(reply.Answer) == "" || !evidence(reply.Sources, in.Messages) {
+		return dialogueAnswer{Answer: "В доступной истории этой темы недостаточно данных для ответа."}
+	}
+	for _, id := range reply.Sources {
+		n, err := strconv.ParseInt(id, 10, 64)
+		if err != nil || n <= 0 {
+			return dialogueAnswer{Answer: "Не удалось проверить источники ответа."}
+		}
+	}
+	return reply
+}
+
+func (b *bot) answerRequests() bool {
+	for len(b.requests) > 0 {
+		r := b.requests[0]
+		if !b.eligible(r.event) {
+			b.cancelRequest(r.messageID)
+			continue
+		}
+
+		goal := b.db.goal(r.event.Chat)
+		history := b.dialogueHistory(r)
+		reply := b.draftAnswer(r, goal, history)
+		// Check for edits and control commands that arrived during the model request.
+		ok := b.receive(0)
+		pending := slices.ContainsFunc(b.requests, func(next dialogueRequest) bool {
+			return next.messageID == r.messageID
+		})
+		b.cancelRequest(r.messageID)
+		if !ok {
+			return false
+		}
+		if !pending || !b.eligible(r.event) || b.db.goal(r.event.Chat).Id != goal.Id {
+			continue
+		}
+		if !sameSources(reply.Sources, history, b.dialogueHistory(r)) {
+			continue
+		}
+		text := limit(trim(reply.Answer), 3000)
+		if len(reply.Sources) != 0 {
+			sources := make([]string, 0, len(reply.Sources))
+			for _, id := range reply.Sources {
+				if r.linkPrefix == "" {
+					sources = append(sources, fmt.Sprintf("№%s", id))
+				} else {
+					sources = append(sources, r.linkPrefix+id)
+				}
+			}
+			text += "\n\nИсточники\n" + strings.Join(sources, "\n")
+		}
+		b.send(r.event.Topic, r.messageID, text)
+	}
+	return true
+}
+
+func sameSources(ids []string, original, current []Event) bool {
+	for _, id := range ids {
+		before := slices.IndexFunc(original, func(e Event) bool { return e.Id == id })
+		after := slices.IndexFunc(current, func(e Event) bool { return e.Id == id })
+		if before < 0 || after < 0 || original[before].UpdateId != current[after].UpdateId {
+			return false
+		}
+	}
+	return true
+}

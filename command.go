@@ -12,6 +12,8 @@ import (
 	"github.com/google/uuid"
 )
 
+var telegramUsernamePattern = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
+
 func telegram(args []string) {
 	if len(args) == 0 {
 		args = []string{"run"}
@@ -143,6 +145,7 @@ func serve(j journal, chat int64, days int, active bool) {
 		require(status < 400 || status >= 500 || status == 429, fmt.Sprintf("Telegram HTTP %d. Проверьте доступ.", status))
 		return result.Result, status == 200 && result.Ok && result.Result != nil
 	}
+	b.username = env("TELEGRAM_USERNAME", "")
 	mode := "SHADOW"
 	if active {
 		mode = "ACTIVE"
@@ -151,10 +154,10 @@ func serve(j journal, chat int64, days int, active bool) {
 			require(number(v) > 0, "Проверьте TELEGRAM_LEADERS")
 			b.leaders[trim(v)] = true
 		}
-		b.username = env("TELEGRAM_USERNAME", "")
-		require(regexp.MustCompile("^[A-Za-z0-9_]+$").MatchString(b.username), "Задайте TELEGRAM_USERNAME без @")
+		require(telegramUsernamePattern.MatchString(b.username), "Задайте TELEGRAM_USERNAME без @")
 		u, _ := url.Parse(base)
 		b.provider = u.Hostname()
+		b.dialogue = realModel(dialoguePrompt)
 		b.start = env("WORK_START", "09:00")
 		b.end = env("WORK_END", "18:00")
 		for _, s := range []string{b.start, b.end} {

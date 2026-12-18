@@ -78,6 +78,14 @@ func modelFor(name string, arbiter bool) model {
 			return v, true
 		}
 	}
+	prompt := analystPrompt
+	if arbiter {
+		prompt = arbiterPrompt + "\n" + rulesPrompt
+	}
+	return realModel(prompt)
+}
+
+func realModel(prompt string) model {
 	base := env("LLM_BASE_URL", defaultURL)
 	u, err := url.Parse(base)
 	require(err == nil && u.User == nil && u.Hostname() != "" &&
@@ -89,10 +97,6 @@ func modelFor(name string, arbiter bool) model {
 	token := trim(env("LLM_API_KEY", ""))
 	opencode := strings.EqualFold(u.Hostname(), "opencode.ai")
 	require(!opencode || token != "", "Для OpenCode Go задайте LLM_API_KEY")
-	prompt := analystPrompt
-	if arbiter {
-		prompt = arbiterPrompt + "\n" + rulesPrompt
-	}
 	sessions := map[thread]string{}
 	return func(in Input) (string, bool) {
 		headers := map[string]string{}

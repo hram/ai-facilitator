@@ -86,6 +86,8 @@ type Feedback struct {
 }
 
 type Input struct {
+	Request            string      `json:"request,omitempty"`
+	TimeZone           string      `json:"timeZone,omitempty"`
 	Goal               string      `json:"goal"`
 	Criterion          string      `json:"criterion"`
 	Deadline           string      `json:"deadline"`
