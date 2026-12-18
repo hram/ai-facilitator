@@ -94,11 +94,12 @@ func parseTime(raw string, now time.Time, z *time.Location) string {
 }
 
 type change struct {
-	reply    string
-	step     *Step
-	feedback *Feedback
-	goal     *Event
-	pause    *bool
+	reply      string
+	step       *Step
+	feedback   *Feedback
+	goal       *Event
+	pause      *bool
+	agreements []Agreement
 }
 
 func say(s string) change { return change{reply: s} }
@@ -139,6 +140,10 @@ func split(s, sep string) (string, string) {
 }
 
 func (b *bot) agreement(e Event, leader bool, cmd, args string) change {
+	if id, _ := split(args, " "); (cmd == "/confirm" || cmd == "/cancel") &&
+		strings.HasPrefix(strings.ToUpper(id), "A") {
+		return b.teamAgreementAction(e, leader, cmd, args)
+	}
 	g := b.db.goal(e.Chat)
 	natural := cmd == ""
 	if g.Id == "" || instant(e.At).Before(instant(g.At)) {
@@ -155,6 +160,30 @@ func (b *bot) agreement(e Event, leader bool, cmd, args string) change {
 		}
 		if len(list) == 0 {
 			return say("Шагов нет.")
+		}
+		return say(strings.Join(list, "\n"))
+	}
+	if cmd == "/commitments" {
+		var list []string
+		drafts := 0
+		for _, s := range ss {
+			if s.Confirmation == "" {
+				if one(s.State, "DRAFT", "") {
+					drafts++
+				}
+				continue
+			}
+			list = append(list, s.describe(b.z))
+		}
+		if len(list) == 0 {
+			text := "Подтверждённых обязательств по текущей цели нет."
+			if drafts > 0 {
+				text += fmt.Sprintf(" Черновиков без подтверждения: %d.", drafts)
+			}
+			return say(text)
+		}
+		if drafts > 0 {
+			list = append(list, fmt.Sprintf("Черновиков без подтверждения: %d.", drafts))
 		}
 		return say(strings.Join(list, "\n"))
 	}

@@ -272,8 +272,6 @@ func (b *bot) answerRequests() bool {
 		switch {
 		case r.summary:
 			reply = b.draftSummary(r, goal, history)
-		case r.modeName() == modeAgreements:
-			reply = b.draftAgreements(r, goal, history)
 		default:
 			reply = b.draftAnswer(r, goal, history)
 		}

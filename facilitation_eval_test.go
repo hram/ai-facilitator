@@ -26,7 +26,7 @@ func TestFacilitationScenarios(t *testing.T) {
 	seen := map[string]bool{}
 	for _, s := range scenarios {
 		if s.ID == "" || seen[s.ID] || s.Title == "" || s.Expected == "" || s.Forbidden == "" ||
-			s.Request == "" || len(s.Messages) == 0 || !one(s.Mode, modeFacilitate, modeAnalyze, modeCoach, modeRetro, modeAgreements) {
+			s.Request == "" || len(s.Messages) == 0 || !one(s.Mode, modeFacilitate, modeAnalyze, modeCoach, modeRetro) {
 			t.Fatalf("incomplete scenario: %+v", s)
 		}
 		seen[s.ID] = true

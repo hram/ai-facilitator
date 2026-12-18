@@ -2,7 +2,6 @@ package main
 
 import (
 	"embed"
-	"fmt"
 	"io/fs"
 	"sort"
 	"strings"
@@ -20,7 +19,6 @@ const (
 	modeAnalyze    = "analyze"
 	modeCoach      = "coach"
 	modeRetro      = "retro"
-	modeAgreements = "agreements"
 )
 
 func facilitationMethodCatalog() string {
@@ -72,8 +70,6 @@ func facilitationArgs(text, username string) (mode, args string, ok bool) {
 		mode = modeCoach
 	case "/retro":
 		mode = modeRetro
-	case "/agreements":
-		mode = modeAgreements
 	default:
 		return "", "", false
 	}
@@ -94,7 +90,7 @@ func (r dialogueRequest) outboundKind() string {
 	switch r.modeName() {
 	case modeFacilitate:
 		return "dialogue"
-	case modeAnalyze, modeCoach, modeRetro, modeAgreements:
+	case modeAnalyze, modeCoach, modeRetro:
 		return r.modeName()
 	default:
 		return "dialogue"
@@ -112,73 +108,4 @@ func defaultFacilitationRequest(mode string) string {
 	default:
 		return "Помоги команде продвинуться в текущем обсуждении."
 	}
-}
-
-func (b *bot) draftAgreements(r dialogueRequest, goal Event, history []Event) dialogueAnswer {
-	if goal.Id == "" {
-		return dialogueAnswer{Answer: "Цель ещё не задана, поэтому договорённости не к чему привязать."}
-	}
-	group := r.groupScope()
-	names := map[string]string{}
-	available := map[string]bool{}
-	for _, e := range history {
-		available[e.Id] = true
-		if e.Author != "" && e.AuthorName != "" {
-			names[e.Author] = e.AuthorName
-		}
-	}
-	labels := map[string]string{
-		"OPEN": "открыта", "DONE": "есть результат", "BLOCKED": "заблокирована", "CANCELLED": "отменена", "REJECTED": "отклонена",
-	}
-	var lines []string
-	var sources []string
-	drafts := 0
-	for _, s := range b.db.steps(r.event.Chat) {
-		if s.Goal != goal.Id || !group && s.Topic != r.event.Topic {
-			continue
-		}
-		if s.Confirmation == "" {
-			if one(s.State, "DRAFT", "") {
-				drafts++
-			}
-			continue
-		}
-		line := fmt.Sprintf("• %s · %s · %s", s.Id, labels[s.State], limit(s.Text, 300))
-		if name := names[s.Owner]; name != "" {
-			line += " · " + name
-		}
-		if s.Result != "" {
-			line += " · результат: " + limit(s.Result, 200)
-		}
-		if s.Blocker != "" {
-			line += " · препятствие: " + limit(s.Blocker, 200)
-		}
-		lines = append(lines, line)
-		for _, id := range []string{s.Confirmation, s.ResultSource} {
-			if id != "" && available[id] && !containsString(sources, id) && len(sources) < 5 {
-				sources = append(sources, id)
-			}
-		}
-	}
-	if len(lines) == 0 {
-		text := "Подтверждённых договорённостей по текущей цели пока нет."
-		if drafts > 0 {
-			text += fmt.Sprintf(" Черновиков без подтверждения: %d.", drafts)
-		}
-		return dialogueAnswer{Answer: text}
-	}
-	header := "Договорённости · " + limit(goal.Text, 200)
-	if drafts > 0 {
-		header += fmt.Sprintf(" · черновиков без подтверждения: %d", drafts)
-	}
-	return dialogueAnswer{Answer: header + "\n" + strings.Join(lines, "\n"), Sources: sources}
-}
-
-func containsString(values []string, value string) bool {
-	for _, v := range values {
-		if v == value {
-			return true
-		}
-	}
-	return false
 }

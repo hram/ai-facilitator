@@ -49,6 +49,13 @@ CREATE TABLE IF NOT EXISTS step_records (
     payload TEXT,
     PRIMARY KEY(chat,record_id)
 );
+CREATE TABLE IF NOT EXISTS agreements (
+    chat INTEGER NOT NULL,
+    agreement_id TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    payload TEXT NOT NULL,
+    PRIMARY KEY(chat,agreement_id)
+);
 CREATE TABLE IF NOT EXISTS polls (
     bot INTEGER PRIMARY KEY,
     next_update INTEGER NOT NULL
@@ -154,6 +161,10 @@ func (j journal) feedback(chat int64) []Feedback {
 	return rows[Feedback](j, "step_records WHERE chat=? AND record_id LIKE 'F%'", chat)
 }
 
+func (j journal) agreements(chat int64) []Agreement {
+	return rows[Agreement](j, "agreements WHERE chat=? ORDER BY updated_at,rowid", chat)
+}
+
 func (j journal) decisions(chat int64) []Decision {
 	return rows[Decision](j, "decisions WHERE chat=? ORDER BY sequence", chat)
 }
@@ -190,12 +201,13 @@ func (j journal) append(e Event) bool {
 func (j journal) clean(chat int64, before time.Time) {
 	j.transaction(func(tx *sql.Tx) {
 		if before.IsZero() {
-			for _, t := range []string{"events", "decisions", "controls", "step_records", "discussion_memory", "memory_cursor", "outbound_messages"} {
+			for _, t := range []string{"events", "decisions", "controls", "step_records", "agreements", "discussion_memory", "memory_cursor", "outbound_messages"} {
 				exec(tx, "DELETE FROM "+t+" WHERE chat=?", chat)
 			}
 			return
 		}
 		exec(tx, "DELETE FROM step_records WHERE chat=? AND updated_at<?", chat, before.Unix())
+		exec(tx, "DELETE FROM agreements WHERE chat=? AND updated_at<?", chat, before.Unix())
 		exec(tx, "DELETE FROM outbound_messages WHERE chat=? AND created_at<?", chat, before.Unix())
 		for _, t := range []string{"events", "decisions"} {
 			exec(tx, "DELETE FROM "+t+" WHERE chat=? AND julianday(json_extract(payload,'$.at'))<julianday(?)", chat, stamp(before))

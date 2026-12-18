@@ -157,6 +157,10 @@ func (b *bot) command(e Event, human bool) change {
 			a = append(a, "нет")
 		}
 		return say("ACTIVE, " + state + ". Открытые вопросы по препятствиям: " + strings.Join(a, "\n"))
+	case "/agreements", "/agreement", "/replace":
+		if human {
+			return b.teamAgreementAction(e, leader, verb, args)
+		}
 	case "/help":
 		return say(fmt.Sprintf("Помогаю команде договариваться и двигаться к цели. "+
 			"/pause останавливает вопросы и напоминания, "+
@@ -164,11 +168,14 @@ func (b *bot) command(e Event, human bool) change {
 			"/goal — цель, /status — состояние. "+
 			"Режимы по упоминанию: обычное обращение — фасилитация, "+
 			"/analyze — проблемы и причины, /summary — сводка, /coach — развитие команды, "+
-			"/retro — ретроспектива, /agreements — состояние договорённостей, /facilitate — помощь команде. "+
-			"/steps — шаги, /step текст — черновик, /feedback Qномер помогло|лишнее|исказил смысл — отзыв. "+
+			"/retro — ретроспектива, /facilitate — помощь команде. "+
+			"Договорённости команды: /agreement текст — предложить правило, "+
+			"/agreements — активные правила, /agreements all — история. "+
+			"/steps — шаги, /commitments — подтверждённые шаги, /step текст — черновик, "+
+			"/feedback Qномер помогло|лишнее|исказил смысл — отзыв. "+
 			"Сообщения хранятся локально %d дн., фрагменты получает %s. "+
 			"Об ошибке сообщите ведущему со ссылкой на сообщение.", b.days, b.provider))
-	case "/step", "/teamstep", "/steps", "/edit", "/confirm", "/reject", "/result",
+	case "/step", "/teamstep", "/steps", "/commitments", "/edit", "/confirm", "/reject", "/result",
 		"/accept", "/discard", "/block", "/move", "/cancel", "/feedback":
 		if human {
 			return b.agreement(e, leader, verb, args)
@@ -234,7 +241,7 @@ func (b *bot) ingest(u update) {
 				} else if m.Sender == nil && !m.From.Bot && b.eligible(e) {
 					b.requests = append(b.requests, dialogueRequest{event: e, messageID: m.Id, question: args, linkPrefix: m.linkPrefix(), summary: true})
 				}
-			case facMatched && b.active && (facMode == modeAgreements || b.dialogue != nil):
+			case facMatched && b.active && b.dialogue != nil:
 				command = true
 				if u.Edit != nil {
 					e.Text = "[сообщение заменено командой]"
@@ -281,6 +288,11 @@ func (b *bot) ingest(u update) {
 		}
 		if f := c.feedback; f != nil {
 			save("F-"+f.Question+"-"+f.Author, f)
+		}
+		for _, a := range c.agreements {
+			exec(tx, `INSERT INTO agreements(chat,agreement_id,updated_at,payload) VALUES(?,?,?,?)
+ON CONFLICT(chat,agreement_id) DO UPDATE SET updated_at=excluded.updated_at,payload=excluded.payload`,
+				b.chat, a.Id, b.now().Unix(), jsonText(a))
 		}
 		exec(tx, "INSERT OR REPLACE INTO polls(bot,next_update) VALUES(?,?)", b.id, id+1)
 	})

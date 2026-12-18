@@ -77,6 +77,26 @@ type Step struct {
 	CompletedAt        string   `json:"completedAt,omitempty"`
 }
 
+type Agreement struct {
+	Id           string   `json:"id"`
+	Chat         int64    `json:"chat"`
+	Text         string   `json:"text"`
+	Status       string   `json:"status"`
+	Sources      []string `json:"sources,omitempty"`
+	ProposedBy   string   `json:"proposedBy,omitempty"`
+	ProposedAt   string   `json:"proposedAt,omitempty"`
+	ConfirmedBy  string   `json:"confirmedBy,omitempty"`
+	Confirmation string   `json:"confirmation,omitempty"`
+	ConfirmedAt  string   `json:"confirmedAt,omitempty"`
+	CancelledBy  string   `json:"cancelledBy,omitempty"`
+	Cancellation string   `json:"cancellation,omitempty"`
+	CancelledAt  string   `json:"cancelledAt,omitempty"`
+	Reason       string   `json:"reason,omitempty"`
+	Replaces     string   `json:"replaces,omitempty"`
+	ReplacedBy   string   `json:"replacedBy,omitempty"`
+	Version      int      `json:"version,omitempty"`
+}
+
 type Feedback struct {
 	Chat     int64  `json:"chat"`
 	Question string `json:"question"`
