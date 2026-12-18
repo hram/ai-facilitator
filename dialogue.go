@@ -107,6 +107,7 @@ func (b *bot) draftAnswer(r dialogueRequest, goal Event, history []Event) dialog
 	}
 	in := Input{
 		Request:            r.question,
+		Memory:             b.topicMemory(r.event.key(), goal.Id, history),
 		TimeZone:           b.z.String(),
 		Goal:               goal.Text,
 		Criterion:          goal.Criterion,
@@ -125,7 +126,7 @@ func (b *bot) draftAnswer(r dialogueRequest, goal Event, history []Event) dialog
 	if !ok || !strict(raw, &reply) || len(reply.Sources) > 5 {
 		return dialogueAnswer{Answer: "Не удалось подготовить ответ. Попробуйте ещё раз."}
 	}
-	if trim(reply.Answer) == "" || !evidence(reply.Sources, in.Messages) {
+	if trim(reply.Answer) == "" || !dialogueEvidence(reply.Sources, in) {
 		return dialogueAnswer{Answer: "В доступной истории этой темы недостаточно данных для ответа."}
 	}
 	for _, id := range reply.Sources {
@@ -135,6 +136,32 @@ func (b *bot) draftAnswer(r dialogueRequest, goal Event, history []Event) dialog
 		}
 	}
 	return reply
+}
+
+func (b *bot) topicMemory(k thread, goal string, history []Event) []memoryEntry {
+	return slices.DeleteFunc(b.db.memoryEntries(k, goal, memoryContextSize), func(entry memoryEntry) bool {
+		return !evidence(entry.Sources, history)
+	})
+}
+
+func dialogueEvidence(ids []string, in Input) bool {
+	if len(ids) == 0 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, id := range ids {
+		if seen[id] {
+			return false
+		}
+		seen[id] = true
+		if slices.ContainsFunc(in.Messages, func(m Event) bool { return m.Id == id }) {
+			continue
+		}
+		if !slices.ContainsFunc(in.Memory, func(entry memoryEntry) bool { return slices.Contains(entry.Sources, id) }) {
+			return false
+		}
+	}
+	return true
 }
 
 func (b *bot) answerRequests() bool {

@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS controls (
     enabled BOOLEAN,
     boundary INTEGER
 );`)
+	exec(j, memorySchema)
 	return j
 }
 
@@ -184,7 +185,7 @@ func (j journal) append(e Event) bool {
 func (j journal) clean(chat int64, before time.Time) {
 	j.transaction(func(tx *sql.Tx) {
 		if before.IsZero() {
-			for _, t := range []string{"events", "decisions", "controls", "step_records"} {
+			for _, t := range []string{"events", "decisions", "controls", "step_records", "discussion_memory", "memory_cursor"} {
 				exec(tx, "DELETE FROM "+t+" WHERE chat=?", chat)
 			}
 			return

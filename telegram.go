@@ -47,6 +47,8 @@ type bot struct {
 	z                              *time.Location
 	p                              policy
 	m                              models
+	memoryModel                    model
+	memoryRetry                    map[int64]time.Time
 	dialogue                       model
 	requests                       []dialogueRequest
 	poll                           func(int64, int) ([]update, bool)
@@ -413,6 +415,7 @@ func (b *bot) step(timeout int) bool {
 			b.db.record(d)
 		}
 	}
+	b.refreshMemory(latest)
 	return true
 }
 

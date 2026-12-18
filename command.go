@@ -73,6 +73,18 @@ func telegram(args []string) {
 		require(len(args) == 2 && args[1] == fmt.Sprint(chat), "Для очистки укажите точный ID разрешённого чата")
 		j.clean(chat, time.Time{})
 		fmt.Println("Данные чата", chat, "удалены. Позиция чтения бота сохранена.")
+	case "memory":
+		require(len(args) == 1 || len(args) == 2, "telegram memory [тема]")
+		var topic int64
+		if len(args) == 2 {
+			topic = number(args[1])
+			require(topic >= 0, "ID темы должен быть неотрицательным")
+		}
+		j.clean(chat, plus(time.Now(), -days*86400))
+		goal := j.goal(chat)
+		for _, entry := range j.memoryEntries(thread{chat, topic}, goal.Id, -1) {
+			fmt.Println(jsonText(entry))
+		}
 	case "steps", "decisions":
 		j.clean(chat, plus(time.Now(), -days*86400))
 		if action == "steps" {
@@ -115,15 +127,16 @@ func serve(j journal, chat int64, days int, active bool) {
 	base := env("LLM_BASE_URL", defaultURL)
 	require(base != "" && base == env("SHADOW_ALLOWED_BASE_URL", ""), "Задайте SHADOW_ALLOWED_BASE_URL равным адресу провайдера")
 	b := bot{
-		db:     j,
-		id:     number(strings.Split(token, ":")[0]),
-		chat:   chat,
-		days:   days,
-		active: active,
-		z:      zone(),
-		now:    time.Now,
-		p:      policyEnv(),
-		m:      models{modelFor("real", false), modelFor("real", true)},
+		db:          j,
+		id:          number(strings.Split(token, ":")[0]),
+		chat:        chat,
+		days:        days,
+		active:      active,
+		z:           zone(),
+		now:         time.Now,
+		p:           policyEnv(),
+		m:           models{modelFor("real", false), modelFor("real", true)},
+		memoryModel: realModel(memoryPrompt),
 	}
 	lock, err := os.OpenFile(fmt.Sprintf("%s/facilitator-%d.lock",
 		os.TempDir(), b.id), os.O_CREATE|os.O_WRONLY|syscall.O_NOFOLLOW, 0o600)
