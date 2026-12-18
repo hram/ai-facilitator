@@ -49,6 +49,8 @@ type bot struct {
 	memoryModel                    model
 	memoryRetry                    map[int64]time.Time
 	dialogue                       model
+	summaryModel                   model
+	compact                        bool
 	requests                       []dialogueRequest
 	poll                           func(int64, int) ([]update, bool)
 	send                           func(int64, int64, string) int64
@@ -154,7 +156,7 @@ func (b *bot) command(e Event, human bool) change {
 		return say(fmt.Sprintf("Помогаю выбрать следующий шаг. "+
 			"/pause останавливает вопросы и напоминания, "+
 			"/resume доступна ведущему. "+
-			"/goal — цель, /status — состояние. "+
+			"/goal — цель, /status — состояние, /summary — сводка темы. "+
 			"Упомяните меня в теме, чтобы задать вопрос по обсуждению. "+
 			"/steps — шаги, /step текст — черновик, /feedback Qномер помогло|лишнее|исказил смысл — отзыв. "+
 			"Сообщения хранятся локально %d дн., фрагменты получает %s. "+
@@ -206,7 +208,16 @@ func (b *bot) ingest(u update) {
 				b.cancelRequest(m.Id)
 			}
 			question, mentioned := m.mention(b.username)
+			args, summary := summaryArgs(e.Text, b.username)
 			switch {
+			case summary && b.active && b.summaryModel != nil:
+				command = true
+				if u.Edit != nil {
+					e.Text = "[сообщение заменено командой]"
+					command = false
+				} else if m.Sender == nil && !m.From.Bot && b.eligible(e) {
+					b.requests = append(b.requests, dialogueRequest{event: e, messageID: m.Id, question: args, linkPrefix: m.linkPrefix(), summary: true})
+				}
 			case mentioned && !strings.HasPrefix(trim(e.Text), "/"):
 				command = true
 				if u.Edit != nil {
@@ -398,14 +409,23 @@ func (b *bot) step(timeout int) bool {
 			}
 		}
 		past := b.db.past(e.Chat, b.active)
-		d := propose(b.m, g, h, e, now, past)
+		var prepare func(Input, []Event) Input
+		if b.compact {
+			prepare = func(in Input, history []Event) Input {
+				in.Memory = b.topicMemory(e.key(), g.Id, history)
+				in.Progress = b.contextSteps(e.key(), g.Id)
+				return in.compactHistory(history)
+			}
+		}
+		d := proposeContext(b.m, g, h, e, now, past, prepare)
 		// Telegram can accumulate edits, commands and replies during either LLM call.
 		if !b.receive(0) {
 			return false
 		}
 		current := b.db.history(e.Chat, e.Topic)
 		if len(current) == 0 || current[len(current)-1].UpdateId != e.UpdateId ||
-			b.db.goal(b.chat).Id != g.Id || b.active && !b.eligible(e) {
+			b.db.goal(b.chat).Id != g.Id || b.active && !b.eligible(e) ||
+			!sameSources(d.Review.Sources, h, current) && d.Review.Verdict == "SPEAK" {
 			d.deny("STALE")
 			d.Review.Sources = []string{e.Id}
 			b.db.record(d)

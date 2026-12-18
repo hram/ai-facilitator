@@ -169,8 +169,12 @@ func main() {
 	case "telegram":
 		telegram(args[1:])
 	case "evaluate":
-		require(len(args) == 2 && one(args[1], "fixture", "real"), "evaluate fixture|real")
-		evaluate(args[1] == "real", "reports")
+		require(len(args) == 2 && one(args[1], "fixture", "real", "compare", "compare-real"), "evaluate fixture|real|compare|compare-real")
+		if one(args[1], "compare", "compare-real") {
+			compareContexts(args[1] == "compare-real")
+		} else {
+			evaluate(args[1] == "real", "reports")
+		}
 	case "replay":
 		require(len(args) >= 2 && len(args)%2 == 0, "replay файл.jsonl [--db файл] [--analyst real|файл] [--arbiter real|файл]")
 		opts := map[string]string{}

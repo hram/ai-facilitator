@@ -86,18 +86,21 @@ type Feedback struct {
 }
 
 type Input struct {
-	Memory             []memoryEntry `json:"memory,omitempty"`
-	Request            string        `json:"request,omitempty"`
-	TimeZone           string        `json:"timeZone,omitempty"`
-	Goal               string        `json:"goal"`
-	Criterion          string        `json:"criterion"`
-	Deadline           string        `json:"deadline"`
-	Now                string        `json:"now"`
-	OpenQuestions      []string      `json:"openQuestions"`
-	ConfirmedDecisions []string      `json:"confirmedDecisions"`
-	Messages           []Event       `json:"messages"`
-	Candidate          *Assessment   `json:"candidate,omitempty"`
-	PreviousObstacles  []string      `json:"previousObstacles,omitempty"`
+	Progress           []contextStep  `json:"progress,omitempty"`
+	Period             *summaryWindow `json:"period,omitempty"`
+	ContextTruncated   bool           `json:"contextTruncated,omitempty"`
+	Memory             []memoryEntry  `json:"memory,omitempty"`
+	Request            string         `json:"request,omitempty"`
+	TimeZone           string         `json:"timeZone,omitempty"`
+	Goal               string         `json:"goal"`
+	Criterion          string         `json:"criterion"`
+	Deadline           string         `json:"deadline"`
+	Now                string         `json:"now"`
+	OpenQuestions      []string       `json:"openQuestions"`
+	ConfirmedDecisions []string       `json:"confirmedDecisions"`
+	Messages           []Event        `json:"messages"`
+	Candidate          *Assessment    `json:"candidate,omitempty"`
+	PreviousObstacles  []string       `json:"previousObstacles,omitempty"`
 }
 
 type Label struct {

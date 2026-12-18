@@ -90,6 +90,10 @@ func (j journal) past(chat int64, active bool) (a []Decision) {
 }
 
 func propose(m models, g Event, h []Event, e Event, now time.Time, past []Decision) Decision {
+	return proposeContext(m, g, h, e, now, past, nil)
+}
+
+func proposeContext(m models, g Event, h []Event, e Event, now time.Time, past []Decision, prepare func(Input, []Event) Input) Decision {
 	var prev []string
 	for _, v := range past {
 		if v.Goal == g.Id && !slices.Contains(prev, v.Review.Obstacle) {
@@ -97,7 +101,7 @@ func propose(m models, g Event, h []Event, e Event, now time.Time, past []Decisi
 		}
 	}
 	e.At = stamp(now)
-	d, _ := m.assess(g, h, e, prev)
+	d, _ := m.assessContext(g, h, e, prev, prepare)
 	d.At = e.At
 	d.Chat = e.Chat
 	d.Topic = e.Topic

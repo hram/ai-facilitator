@@ -85,7 +85,16 @@ func modelFor(name string, arbiter bool) model {
 	return realModel(prompt)
 }
 
+type modelUsage struct {
+	PromptTokens     int `json:"prompt_tokens"`
+	CompletionTokens int `json:"completion_tokens"`
+}
+
 func realModel(prompt string) model {
+	return observedModel(prompt, nil)
+}
+
+func observedModel(prompt string, observe func(*modelUsage)) model {
 	base := env("LLM_BASE_URL", defaultURL)
 	u, err := url.Parse(base)
 	require(err == nil && u.User == nil && u.Hostname() != "" &&
@@ -125,12 +134,16 @@ func realModel(prompt string) model {
 			body["reasoning_effort"] = "low"
 		}
 		var reply struct {
+			Usage   *modelUsage
 			Choices []struct {
 				Finish  string `json:"finish_reason"`
 				Message struct{ Content string }
 			}
 		}
 		status := post(strings.TrimRight(base, "/")+"/chat/completions", body, headers, 120, &reply)
+		if observe != nil {
+			observe(reply.Usage)
+		}
 		if status != 200 || len(reply.Choices) == 0 || reply.Choices[0].Finish == "length" {
 			return "", false
 		}
@@ -180,7 +193,11 @@ func (in Input) recentHistory(history []Event) []Event {
 	return history[start:]
 }
 
-func (m models) assess(g Event, h []Event, tick Event, previous []string) (d Decision, report string) {
+func (m models) assess(g Event, h []Event, tick Event, previous []string) (Decision, string) {
+	return m.assessContext(g, h, tick, previous, nil)
+}
+
+func (m models) assessContext(g Event, h []Event, tick Event, previous []string, prepare func(Input, []Event) Input) (d Decision, report string) {
 	d.Review = Review{Verdict: "SILENT", Reason: "ANALYST_ERROR", Sources: []string{tick.Id}}
 	if g.Id == "" {
 		d.Review.Reason = "NO_GOAL"
@@ -197,8 +214,12 @@ func (m models) assess(g Event, h []Event, tick Event, previous []string) (d Dec
 		OpenQuestions:      append([]string{}, tick.OpenQuestions...),
 		ConfirmedDecisions: append([]string{}, tick.ConfirmedDecisions...),
 	}
-	h = in.recentHistory(h)
-	in.Messages = h
+	if prepare == nil {
+		in.Messages = in.recentHistory(h)
+	} else {
+		in = prepare(in, h)
+	}
+	h = in.Messages
 	if len(h) == 0 {
 		return d, "Наблюдение: превышен размер контекста"
 	}

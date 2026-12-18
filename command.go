@@ -147,6 +147,7 @@ func serve(j journal, chat int64, days int, active bool) {
 		p:           policyEnv(),
 		m:           models{modelFor("real", false), modelFor("real", true)},
 		memoryModel: realModel(memoryPrompt),
+		compact:     true,
 	}
 	lock, err := os.OpenFile(fmt.Sprintf("%s/facilitator-%d.lock",
 		os.TempDir(), b.id), os.O_CREATE|os.O_WRONLY|syscall.O_NOFOLLOW, 0o600)
@@ -181,6 +182,7 @@ func serve(j journal, chat int64, days int, active bool) {
 		u, _ := url.Parse(base)
 		b.provider = u.Hostname()
 		b.dialogue = realModel(dialoguePrompt)
+		b.summaryModel = realModel(summaryPrompt)
 		b.start = env("WORK_START", "09:00")
 		b.end = env("WORK_END", "18:00")
 		for _, s := range []string{b.start, b.end} {

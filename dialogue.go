@@ -23,6 +23,7 @@ type dialogueRequest struct {
 	messageID  int64
 	question   string
 	linkPrefix string
+	summary    bool
 }
 
 type dialogueAnswer struct {
@@ -116,7 +117,12 @@ func (b *bot) draftAnswer(r dialogueRequest, goal Event, history []Event) dialog
 		OpenQuestions:      []string{},
 		ConfirmedDecisions: []string{},
 	}
-	in.Messages = in.recentHistory(history)
+	if b.compact {
+		in.Progress = b.contextSteps(r.event.key(), goal.Id)
+		in = in.compactHistory(history)
+	} else {
+		in.Messages = in.recentHistory(history)
+	}
 	if len(in.Messages) == 0 {
 		return dialogueAnswer{Answer: "В доступной истории этой темы недостаточно данных для ответа."}
 	}
@@ -174,7 +180,14 @@ func (b *bot) answerRequests() bool {
 
 		goal := b.db.goal(r.event.Chat)
 		history := b.dialogueHistory(r)
-		reply := b.draftAnswer(r, goal, history)
+		var reply dialogueAnswer
+		kind := "dialogue"
+		if r.summary {
+			reply = b.draftSummary(r, goal, history)
+			kind = "summary"
+		} else {
+			reply = b.draftAnswer(r, goal, history)
+		}
 		// Check for edits and control commands that arrived during the model request.
 		ok := b.receive(0)
 		pending := slices.ContainsFunc(b.requests, func(next dialogueRequest) bool {
@@ -190,19 +203,23 @@ func (b *bot) answerRequests() bool {
 		if !sameSources(reply.Sources, history, b.dialogueHistory(r)) {
 			continue
 		}
-		text := limit(trim(reply.Answer), 3000)
+		text := limit(trim(reply.Answer), 2800)
 		if len(reply.Sources) != 0 {
 			sources := make([]string, 0, len(reply.Sources))
-			for _, id := range reply.Sources {
+			for i, id := range reply.Sources {
+				prefix := ""
+				if r.summary {
+					prefix = fmt.Sprintf("[%d] ", i+1)
+				}
 				if r.linkPrefix == "" {
-					sources = append(sources, fmt.Sprintf("№%s", id))
+					sources = append(sources, prefix+fmt.Sprintf("№%s", id))
 				} else {
-					sources = append(sources, r.linkPrefix+id)
+					sources = append(sources, prefix+r.linkPrefix+id)
 				}
 			}
 			text += "\n\nИсточники\n" + strings.Join(sources, "\n")
 		}
-		b.sendRecorded("dialogue", r.event.Topic, r.messageID, text, reply.Sources)
+		b.sendRecorded(kind, r.event.Topic, r.messageID, text, reply.Sources)
 	}
 	return true
 }
