@@ -87,6 +87,7 @@ type Feedback struct {
 }
 
 type Input struct {
+	Mode               string         `json:"mode,omitempty"`
 	Scope              string         `json:"scope,omitempty"`
 	ResponseCorrection string         `json:"responseCorrection,omitempty"`
 	Progress           []contextStep  `json:"progress,omitempty"`

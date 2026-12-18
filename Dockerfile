@@ -6,6 +6,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go ./
 COPY prompts/ prompts/
+COPY skills/ skills/
 RUN --mount=type=cache,target=/root/.cache/go-build \
     go build -p 1 -trimpath -ldflags="-s -w" -o /out/facilitator .
 

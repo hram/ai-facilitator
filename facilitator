@@ -3,7 +3,7 @@ set -eu
 umask 077
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 bin="$root/build/facilitator"
-for src in "$root"/*.go "$root"/prompts/*.txt "$root"/go.mod "$root"/go.sum; do
+for src in "$root"/*.go "$root"/prompts/*.txt "$root"/skills/*.md "$root"/go.mod "$root"/go.sum; do
     case "$src" in *_test.go) continue ;; esac
     if [ ! -x "$bin" ] || [ "$src" -nt "$bin" ]; then
         command -v go >/dev/null || { echo "Для сборки нужен Go 1.26 или новее" >&2; exit 1; }

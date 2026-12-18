@@ -158,11 +158,13 @@ func (b *bot) command(e Event, human bool) change {
 		}
 		return say("ACTIVE, " + state + ". Открытые вопросы по препятствиям: " + strings.Join(a, "\n"))
 	case "/help":
-		return say(fmt.Sprintf("Помогаю выбрать следующий шаг. "+
+		return say(fmt.Sprintf("Помогаю команде договариваться и двигаться к цели. "+
 			"/pause останавливает вопросы и напоминания, "+
 			"/resume доступна ведущему. "+
-			"/goal — цель, /status — состояние, /summary — сводка темы. "+
-			"Упомяните меня в теме, чтобы задать вопрос по обсуждению. "+
+			"/goal — цель, /status — состояние. "+
+			"Режимы по упоминанию: обычное обращение — фасилитация, "+
+			"/analyze — проблемы и причины, /summary — сводка, /coach — развитие команды, "+
+			"/retro — ретроспектива, /agreements — состояние договорённостей, /facilitate — помощь команде. "+
 			"/steps — шаги, /step текст — черновик, /feedback Qномер помогло|лишнее|исказил смысл — отзыв. "+
 			"Сообщения хранятся локально %d дн., фрагменты получает %s. "+
 			"Об ошибке сообщите ведущему со ссылкой на сообщение.", b.days, b.provider))
@@ -222,6 +224,7 @@ func (b *bot) ingest(u update) {
 			}
 			question, mentioned := m.mention(b.username)
 			args, summary := summaryArgs(e.Text, b.username)
+			facMode, facArgs, facMatched := facilitationArgs(e.Text, b.username)
 			switch {
 			case summary && b.active && b.summaryModel != nil:
 				command = true
@@ -230,6 +233,14 @@ func (b *bot) ingest(u update) {
 					command = false
 				} else if m.Sender == nil && !m.From.Bot && b.eligible(e) {
 					b.requests = append(b.requests, dialogueRequest{event: e, messageID: m.Id, question: args, linkPrefix: m.linkPrefix(), summary: true})
+				}
+			case facMatched && b.active && (facMode == modeAgreements || b.dialogue != nil):
+				command = true
+				if u.Edit != nil {
+					e.Text = "[сообщение заменено командой]"
+					command = false
+				} else if m.Sender == nil && !m.From.Bot && b.eligible(e) {
+					b.requests = append(b.requests, dialogueRequest{event: e, messageID: m.Id, question: facArgs, linkPrefix: m.linkPrefix(), mode: facMode})
 				}
 			case mentioned && !strings.HasPrefix(trim(e.Text), "/"):
 				command = true

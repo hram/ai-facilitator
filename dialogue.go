@@ -25,6 +25,7 @@ type dialogueRequest struct {
 	question   string
 	linkPrefix string
 	summary    bool
+	mode       string
 }
 
 type dialogueAnswer struct {
@@ -110,8 +111,9 @@ func (b *bot) dialogueHistory(r dialogueRequest) []Event {
 }
 
 func (b *bot) draftAnswer(r dialogueRequest, goal Event, history []Event) dialogueAnswer {
+	mode := r.modeName()
 	if r.question == "" {
-		return dialogueAnswer{Answer: "Задайте вопрос после упоминания, например «Почему мы отказались от первого варианта?»"}
+		r.question = defaultFacilitationRequest(mode)
 	}
 	now := b.now()
 	period, info := dialoguePeriod(r.question, now, b.z)
@@ -133,6 +135,7 @@ func (b *bot) draftAnswer(r dialogueRequest, goal Event, history []Event) dialog
 		}
 	}
 	in := Input{
+		Mode:               mode,
 		Scope:              r.scopeLabel(),
 		Period:             period,
 		Request:            r.question,
@@ -266,13 +269,15 @@ func (b *bot) answerRequests() bool {
 		goal := b.db.goal(r.event.Chat)
 		history := b.dialogueHistory(r)
 		var reply dialogueAnswer
-		kind := "dialogue"
-		if r.summary {
+		switch {
+		case r.summary:
 			reply = b.draftSummary(r, goal, history)
-			kind = "summary"
-		} else {
+		case r.modeName() == modeAgreements:
+			reply = b.draftAgreements(r, goal, history)
+		default:
 			reply = b.draftAnswer(r, goal, history)
 		}
+		kind := r.outboundKind()
 		// Check for edits and control commands that arrived during the model request.
 		ok := b.receive(0)
 		pending := slices.ContainsFunc(b.requests, func(next dialogueRequest) bool {

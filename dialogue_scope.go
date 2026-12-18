@@ -76,7 +76,7 @@ func dialoguePeriod(question string, now time.Time, z *time.Location) (*summaryW
 }
 
 func (r dialogueRequest) groupScope() bool {
-	if r.summary {
+	if r.summary || r.modeName() == modeAgreements {
 		args := strings.Fields(r.question)
 		return len(args) > 0 && strings.EqualFold(args[0], "group")
 	}
