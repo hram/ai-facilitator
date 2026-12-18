@@ -55,6 +55,7 @@ type Step struct {
 	GoalText           string   `json:"goalText"`
 	Text               string   `json:"text"`
 	Owner              string   `json:"owner"`
+	OwnerName          string   `json:"ownerName,omitempty"`
 	Sources            []string `json:"sources"`
 	Deadline           string   `json:"deadline"`
 	Obstacle           string   `json:"obstacle"`

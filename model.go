@@ -99,7 +99,15 @@ type modelUsage struct {
 }
 
 func realModel(prompt string) model {
-	return observedModel(prompt, nil)
+	return realModelWithLimit(prompt, 2048)
+}
+
+func realModelWithLimit(prompt string, maxTokens int) model {
+	complete := completionModelWithLimit(prompt, 120, maxTokens, nil)
+	return func(in Input) (string, bool) {
+		result := complete(in)
+		return result.text, result.failure == ""
+	}
 }
 
 func observedModel(prompt string, observe func(*modelUsage)) model {
@@ -119,6 +127,10 @@ type modelCompletion struct {
 type completion func(Input) modelCompletion
 
 func completionModel(prompt string, timeoutSeconds int, observe func(*modelUsage)) completion {
+	return completionModelWithLimit(prompt, timeoutSeconds, 2048, observe)
+}
+
+func completionModelWithLimit(prompt string, timeoutSeconds, maxTokens int, observe func(*modelUsage)) completion {
 	base := env("LLM_BASE_URL", defaultURL)
 	u, err := url.Parse(base)
 	require(err == nil && u.User == nil && u.Hostname() != "" &&
@@ -147,7 +159,7 @@ func completionModel(prompt string, timeoutSeconds int, observe func(*modelUsage
 		body := map[string]any{
 			"model":           name,
 			"temperature":     0,
-			"max_tokens":      2048,
+			"max_tokens":      maxTokens,
 			"response_format": map[string]string{"type": "json_object"},
 			"messages": []map[string]string{
 				{"role": "system", "content": prompt},

@@ -88,6 +88,18 @@ func lines(path string) []string {
 
 func trim(s string) string { return strings.TrimSpace(s) }
 
+func stripJSONFence(raw string) string {
+	raw = trim(raw)
+	for _, prefix := range []string{"```json", "```"} {
+		if body, ok := strings.CutPrefix(raw, prefix); ok {
+			if body, ok = strings.CutSuffix(body, "```"); ok {
+				return trim(body)
+			}
+		}
+	}
+	return raw
+}
+
 func limit(s string, n int) string {
 	r := []rune(s)
 	return string(r[:min(n, len(r))])

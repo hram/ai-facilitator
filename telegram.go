@@ -172,10 +172,11 @@ func (b *bot) command(e Event, human bool) change {
 			"Договорённости команды: /agreement текст — предложить правило, "+
 			"/agreements — активные правила, /agreements all — история. "+
 			"/steps — шаги, /commitments — подтверждённые шаги, /step текст — черновик, "+
+			"/edit S8 текст [| срок] — правка текста или срока, /due S8 срок — задать срок, "+
 			"/feedback Qномер помогло|лишнее|исказил смысл — отзыв. "+
 			"Сообщения хранятся локально %d дн., фрагменты получает %s. "+
 			"Об ошибке сообщите ведущему со ссылкой на сообщение.", b.days, b.provider))
-	case "/step", "/teamstep", "/steps", "/commitments", "/edit", "/confirm", "/reject", "/result",
+	case "/step", "/teamstep", "/steps", "/commitments", "/edit", "/due", "/confirm", "/reject", "/result",
 		"/accept", "/discard", "/block", "/move", "/cancel", "/feedback":
 		if human {
 			return b.agreement(e, leader, verb, args)

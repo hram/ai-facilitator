@@ -175,6 +175,65 @@ func TestCommitmentsCommand(t *testing.T) {
 	}
 }
 
+func TestStepDeadlineHints(t *testing.T) {
+	h := setup(t)
+	h.say(22, "Я сделаю таску https://jira.kifr-ru.local/browse/TBLT-7012")
+	ss := h.db.steps(h.chat)
+	if len(ss) != 1 || ss[0].State != "DRAFT" || ss[0].Text != "Я сделаю таску https://jira.kifr-ru.local/browse/TBLT-7012" ||
+		strings.Contains(h.sent[0], "Уточните срок") || !strings.Contains(h.sent[0], "/due "+ss[0].Id) {
+		t.Fatalf("steps=%+v sent=%v", ss, h.sent)
+	}
+	id := ss[0].Id
+	h.sent = nil
+	h.say(22, "/edit "+id+" до 21.12.26")
+	if h.current().Text != ss[0].Text || !strings.Contains(h.sent[0], "Похоже, вы хотите изменить срок") {
+		t.Fatalf("text overwritten: %+v sent=%v", h.current(), h.sent)
+	}
+	h.say(22, "/due "+id+" 2026-12-21T18:00")
+	if h.current().Deadline != "2026-12-21T15:00:00Z" {
+		t.Fatalf("deadline=%q sent=%v", h.current().Deadline, h.sent)
+	}
+	h.say(22, "/edit "+id+" | 2026-12-21T19:00")
+	if h.current().Deadline != "2026-12-21T16:00:00Z" || h.current().Text != ss[0].Text {
+		t.Fatalf("edit with only deadline: %+v", h.current())
+	}
+	h.say(22, "/edit "+id+" Проверить TBLT-7012 | 2026-12-21T20:00")
+	if got := h.current(); got.Text != "Проверить TBLT-7012" || got.Deadline != "2026-12-21T17:00:00Z" {
+		t.Fatalf("edit text and date: %+v", got)
+	}
+	h.say(22, "/due "+id+" до 21.12.26")
+	if got := h.current(); got.Deadline != "2026-12-21T20:59:00Z" || got.Text != "Проверить TBLT-7012" {
+		t.Fatalf("dot date deadline: %+v", got)
+	}
+
+	h2 := setup(t)
+	h2.say(22, "Я сделаю таску до 21.12.26")
+	if len(h2.db.steps(h2.chat)) != 1 || !strings.Contains(h2.sent[0], "Уточните срок: /due ") {
+		t.Fatalf("ambiguous date hint missing: %v", h2.sent)
+	}
+}
+
+func TestStepOwnerName(t *testing.T) {
+	h := setup(t)
+	u := h.msg(1, 22, "Я сделаю таску TBLT-7012")
+	u.Message.From.FirstName = "Иван"
+	u.Message.From.LastName = "Петров"
+	h.ingest(u)
+	s := h.current()
+	if s.OwnerName != "Иван Петров" || !strings.Contains(h.sent[0], "исполнитель Иван Петров") {
+		t.Fatalf("step=%+v sent=%v", s, h.sent)
+	}
+	exec(h.db, "UPDATE step_records SET payload=json_remove(payload,'$.ownerName') WHERE record_id=?", s.Id)
+	if got := h.current(); got.OwnerName != "Иван Петров" {
+		t.Fatalf("legacy owner name not resolved: %+v", got)
+	}
+	h.sent = nil
+	h.say(22, "/steps")
+	if !strings.Contains(h.sent[0], "исполнитель Иван Петров") || strings.Contains(h.sent[0], "исполнитель 22") {
+		t.Fatalf("steps output: %v", h.sent)
+	}
+}
+
 func TestAgreementsHelp(t *testing.T) {
 	h := setup(t)
 	h.say(22, "/agreements group")

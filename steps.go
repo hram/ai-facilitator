@@ -19,10 +19,77 @@ var (
 	clockText   = regexp.MustCompile("[0-9]+:[0-9]+")
 	namedDay    = regexp.MustCompile(`([0-9]+)\s+([а-я]+)(\s+([0-9]{4}))?`)
 	approximate = regexp.MustCompile("[0-9][./-][0-9]|(^|[^а-яё])(или|следующ[а-яё]*|примерно|около)([^а-яё]|$)")
+	dateOnly    = []*regexp.Regexp{
+		regexp.MustCompile(`(?i)^(до\s+)?\d{4}-\d{2}-\d{2}([t ]\d{2}:\d{2}(:\d{2})?([+-]\d{2}:\d{2}|z)?)?$`),
+		regexp.MustCompile(`(?i)^(до\s+)?\d{1,2}[./-]\d{1,2}([./-]\d{2,4})?(\s+\d{1,2}:\d{2})?$`),
+	}
+	dotDeadline = regexp.MustCompile(`(?i)^(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2,4}))?(?:\s+(\d{1,2}):(\d{2}))?$`)
 )
+
+func mentionsDeadline(text string) bool {
+	text = strings.ToLower(text)
+	if strings.HasPrefix(trim(text), "до ") || clockText.MatchString(text) ||
+		namedDay.MatchString(text) || approximate.MatchString(text) {
+		return true
+	}
+	for _, word := range []string{"завтра", "сегодня", "послезавтра", "понедельник", "вторник",
+		"среду", "четверг", "пятниц", "суббот", "воскресен", "январ", "феврал", "март",
+		"апрел", "июн", "июл", "август", "сентябр", "октябр", "ноябр", "декабр"} {
+		if strings.Contains(text, word) {
+			return true
+		}
+	}
+	return false
+}
+
+func looksLikeDateOnly(text string) bool {
+	text = trim(text)
+	for _, re := range dateOnly {
+		if re.MatchString(text) {
+			return true
+		}
+	}
+	return false
+}
 
 func parseTime(raw string, now time.Time, z *time.Location) string {
 	raw = trim(raw)
+	lowerRaw := strings.ToLower(raw)
+	if strings.HasPrefix(lowerRaw, "до ") || strings.HasPrefix(lowerRaw, "до\t") {
+		raw = trim(raw[len("до"):])
+	}
+	if m := dotDeadline.FindStringSubmatch(raw); m != nil {
+		day, errDay := strconv.Atoi(m[1])
+		month, errMonth := strconv.Atoi(m[2])
+		year := now.In(z).Year()
+		explicitYear := m[3] != ""
+		if explicitYear {
+			year, errDay = strconv.Atoi(m[3])
+			if year < 100 {
+				year += 2000
+			}
+		}
+		hour, minute := 23, 59
+		if m[4] != "" {
+			hour, _ = strconv.Atoi(m[4])
+			minute, _ = strconv.Atoi(m[5])
+		}
+		if errDay != nil || errMonth != nil || day < 1 || month < 1 || month > 12 ||
+			hour > 23 || minute > 59 {
+			return ""
+		}
+		t := time.Date(year, time.Month(month), day, hour, minute, 0, 0, z)
+		if t.Day() != day || int(t.Month()) != month {
+			return ""
+		}
+		if !explicitYear && !t.After(now) {
+			t = t.AddDate(1, 0, 0)
+		}
+		if !t.After(now) {
+			return ""
+		}
+		return stamp(t)
+	}
 	if exact, err := time.Parse(time.RFC3339Nano, raw); err == nil {
 		if exact.After(now) {
 			return stamp(exact)
@@ -113,12 +180,19 @@ func (s Step) describe(z *time.Location) string {
 		}
 		return instant(v).In(z).Format("2006-01-02T15:04")
 	}
-	owner := s.Owner
-	if owner == "" {
+	owner := s.OwnerName
+	if s.Owner == "" {
 		owner = "не указан"
+	} else if owner == "" {
+		owner = "участник"
 	}
-	v := fmt.Sprintf("%s %s · %s · исполнитель %s · срок %s · напомнить %s (%s)",
-		s.Id, s.State, s.Text, owner, local(s.Deadline), local(s.Reminder), z)
+	v := fmt.Sprintf("%s %s · %s · исполнитель %s", s.Id, s.State, s.Text, owner)
+	if s.Deadline != "" {
+		v += " · срок " + local(s.Deadline)
+	}
+	if s.Reminder != "" {
+		v += " · напомнить " + local(s.Reminder) + " (" + z.String() + ")"
+	}
 	if s.Question != "" {
 		v += " · " + s.Question
 	}
@@ -211,14 +285,15 @@ func (b *bot) agreement(e Event, leader bool, cmd, args string) change {
 		return change{reply: msg, step: &s}
 	}
 	parse := func(v string) string { return parseTime(v, b.now(), b.z) }
-	clarify := say("Уточните дату и время, например 2026-12-22T15:00 (" + b.z.String() + "). Напоминание не изменено.")
+	clarify := say("Уточните дату и время, например 2026-12-22T15:00 (" + b.z.String() + "). Изменение не сохранено.")
+	clarifyDeadline := say("Уточните срок, например 2026-12-21T18:00 (" + b.z.String() + "). Срок не изменён.")
 	draft := func(s Step, ambiguous bool) change {
 		hint := ""
 		if ambiguous {
-			hint = "Уточните срок через /edit. "
+			hint = "Уточните срок: /due " + s.Id + " 2026-12-21T18:00. "
 		}
-		return save(s, fmt.Sprintf("Черновик: %s\n%s/confirm %s [| время напоминания], /edit %s текст [| срок], /reject %s",
-			s.describe(b.z), hint, s.Id, s.Id, s.Id))
+		return save(s, fmt.Sprintf("Черновик: %s\n%s/confirm %s [| время напоминания], /edit %s текст [| срок], /due %s срок, /reject %s",
+			s.describe(b.z), hint, s.Id, s.Id, s.Id, s.Id))
 	}
 	confirm := func(s Step, when string) change {
 		if when != "" {
@@ -319,6 +394,7 @@ func (b *bot) agreement(e Event, leader bool, cmd, args string) change {
 			GoalText:  g.Text,
 			Text:      body,
 			Owner:     e.Author,
+			OwnerName: e.AuthorName,
 			Deadline:  due,
 			CreatedAt: e.At,
 			State:     "DRAFT",
@@ -354,8 +430,7 @@ func (b *bot) agreement(e Event, leader bool, cmd, args string) change {
 				}
 			}
 		}
-		mentionsTime := strings.ContainsAny(lower, "0123456789") ||
-			strings.Contains(lower, "завтра") || strings.Contains(lower, "сегодня")
+		mentionsTime := mentionsDeadline(lower)
 		return draft(s, natural && due == "" && mentionsTime)
 	}
 	i := slices.IndexFunc(ss, func(s Step) bool { return s.Id == id })
@@ -379,13 +454,33 @@ func (b *bot) agreement(e Event, leader bool, cmd, args string) change {
 			s.State = "REJECTED"
 			return save(s, id+" отклонён.")
 		case "/edit":
+			if body == "" && when == "" {
+				return say("Формат: /edit " + id + " текст [| срок] или /edit " + id + " | срок.")
+			}
 			if body == "" {
-				return invalid
+				s.Deadline = parse(when)
+				if s.Deadline == "" {
+					return clarifyDeadline
+				}
+				return draft(s, false)
+			}
+			if when == "" && looksLikeDateOnly(body) {
+				return say("Похоже, вы хотите изменить срок, а не текст. Используйте /due " + id +
+					" срок или /edit " + id + " | срок. Текст шага не изменён.")
 			}
 			s.Text = body
 			s.Deadline = parse(when)
 			if when != "" && s.Deadline == "" {
-				return clarify
+				return clarifyDeadline
+			}
+			return draft(s, false)
+		case "/due":
+			if rest == "" {
+				return say("Укажите срок: /due " + id + " 2026-12-21T18:00.")
+			}
+			s.Deadline = parse(rest)
+			if s.Deadline == "" {
+				return clarifyDeadline
 			}
 			return draft(s, false)
 		}

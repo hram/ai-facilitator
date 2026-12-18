@@ -114,9 +114,31 @@ func (b *bot) draftSummary(r dialogueRequest, goal Event, history []Event) dialo
 	partial := in.ContextTruncated || period.From.Before(plus(now, -b.days*86400))
 	in.ContextTruncated = partial
 	raw, ok := b.summaryModel(in)
+	if !ok {
+		return dialogueAnswer{
+			Answer:      "Не удалось получить сводку от модели. Попробуйте ещё раз или сократите период.",
+			Diagnostics: []string{"summary_model_error"},
+		}
+	}
+	raw = stripJSONFence(raw)
 	var result struct{ Items []summaryLine }
-	if !ok || !strict(raw, &result) || len(result.Items) == 0 || len(result.Items) > 5 {
-		return dialogueAnswer{Answer: "Не удалось составить сводку. Попробуйте сократить период."}
+	if !strict(raw, &result) {
+		return dialogueAnswer{
+			Answer:      "Не удалось разобрать ответ модели для сводки. Попробуйте ещё раз или сократите период.",
+			Diagnostics: []string{"summary_schema"},
+		}
+	}
+	if len(result.Items) == 0 {
+		return dialogueAnswer{
+			Answer:      "Модель не нашла данных для сводки. Попробуйте ещё раз или сократите период.",
+			Diagnostics: []string{"summary_empty"},
+		}
+	}
+	if len(result.Items) > 5 {
+		return dialogueAnswer{
+			Answer:      "Не удалось составить сводку. Попробуйте ещё раз или сократите период.",
+			Diagnostics: []string{"summary_too_many"},
+		}
 	}
 	reply := dialogueAnswer{}
 	parts := make([]string, 0, len(result.Items)+2)
@@ -128,7 +150,10 @@ func (b *bot) draftSummary(r dialogueRequest, goal Event, history []Event) dialo
 	for _, v := range result.Items {
 		label := sections[v.Section]
 		if label == "" || trim(v.Text) == "" || len([]rune(v.Text)) > 300 || len(v.Sources) > 3 || !dialogueEvidence(v.Sources, in) {
-			return dialogueAnswer{Answer: "Не удалось проверить источники сводки."}
+			return dialogueAnswer{
+				Answer:      "Не удалось проверить источники сводки. Попробуйте ещё раз или сократите период.",
+				Diagnostics: []string{"summary_sources"},
+			}
 		}
 		var refs []string
 		for _, id := range v.Sources {

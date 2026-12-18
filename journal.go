@@ -153,6 +153,11 @@ func (j journal) steps(chat int64) []Step {
 		if ss[i].Version == 0 {
 			ss[i].Version = 1
 		}
+		if ss[i].Owner != "" && ss[i].OwnerName == "" {
+			ss[i].OwnerName = scalar[string](j, `SELECT json_extract(payload,'$.authorName') FROM events
+WHERE chat=? AND kind='message' AND json_extract(payload,'$.author')=?
+AND coalesce(json_extract(payload,'$.authorName'),'')<>'' ORDER BY sequence DESC LIMIT 1`, chat, ss[i].Owner)
+		}
 	}
 	return ss
 }

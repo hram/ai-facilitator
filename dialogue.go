@@ -199,15 +199,7 @@ func (b *bot) draftAnswer(r dialogueRequest, goal Event, history []Event) dialog
 }
 
 func parseDialogueAnswer(raw string) (dialogueAnswer, bool) {
-	raw = trim(raw)
-	for _, prefix := range []string{"```json", "```"} {
-		if body, ok := strings.CutPrefix(raw, prefix); ok {
-			if body, ok = strings.CutSuffix(body, "```"); ok {
-				raw = trim(body)
-			}
-			break
-		}
-	}
+	raw = stripJSONFence(raw)
 	var fields struct {
 		Answer  string
 		Sources []json.RawMessage

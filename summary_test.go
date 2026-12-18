@@ -84,5 +84,13 @@ func TestTelegramSummary(t *testing.T) {
 	if got := h.draftSummary(r, h.db.goal(h.chat), h.dialogueHistory(r)); len(got.Sources) != 0 || !strings.Contains(got.Answer, "проверить источники") {
 		t.Fatal(got)
 	}
+	h.summaryModel = constant("```json\n{\"items\":[{\"section\":\"decision\",\"text\":\"Сравнили первый вариант\",\"sources\":[\"1\"]}]}\n```")
+	if got := h.draftSummary(r, h.db.goal(h.chat), h.dialogueHistory(r)); !strings.Contains(got.Answer, "Сравнили первый вариант") || len(got.Diagnostics) != 0 {
+		t.Fatal(got)
+	}
+	h.summaryModel = constant(`{"items":[],"extra":1}`)
+	if got := h.draftSummary(r, h.db.goal(h.chat), h.dialogueHistory(r)); len(got.Diagnostics) != 1 || got.Diagnostics[0] != "summary_schema" {
+		t.Fatal(got)
+	}
 	t.Log(h.sent[0])
 }

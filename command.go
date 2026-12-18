@@ -183,7 +183,7 @@ func serve(j journal, chat int64, days int, active bool) {
 		u, _ := url.Parse(base)
 		b.provider = u.Hostname()
 		b.dialogue = completionModel(facilitatorSystemPrompt(), 40, nil)
-		b.summaryModel = realModel(summaryPrompt)
+		b.summaryModel = realModelWithLimit(summaryPrompt, 4096)
 		b.start = env("WORK_START", "09:00")
 		b.end = env("WORK_END", "18:00")
 		for _, s := range []string{b.start, b.end} {
