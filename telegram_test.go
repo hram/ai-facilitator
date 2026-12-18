@@ -48,13 +48,16 @@ func setup(t *testing.T) *harness {
 			h.queue = h.queue[1:]
 			return v, true
 		},
-		send: func(topic, reply int64, text string) bool {
+		send: func(topic, reply int64, text string) int64 {
 			if topic != 7 {
 				t.Errorf("wrong topic %d", topic)
 			}
 			h.sent = append(h.sent, text)
 			h.replies = append(h.replies, reply)
-			return !h.fail
+			if h.fail {
+				return 0
+			}
+			return int64(1000 + len(h.sent))
 		},
 	}
 	h.db.enable(h.chat, true)

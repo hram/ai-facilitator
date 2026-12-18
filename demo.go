@@ -59,12 +59,12 @@ func demo(action string, self bool) {
 				batch = nil
 				return items, true
 			},
-			send: func(topic, reply int64, text string) bool {
+			send: func(topic, reply int64, text string) int64 {
 				total++
 				replies[reply]++
 				fmt.Printf("Тестовый транспорт: чат=%d тема=%d ответ=%d %s %s\n",
 					goal.Chat, topic, reply, now.In(z).Format("2006-01-02T15:04"), text)
-				return true
+				return int64(1000 + total)
 			},
 		}
 	}

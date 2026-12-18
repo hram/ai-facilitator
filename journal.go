@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS controls (
     boundary INTEGER
 );`)
 	exec(j, memorySchema)
+	exec(j, outboundSchema)
 	return j
 }
 
@@ -185,12 +186,13 @@ func (j journal) append(e Event) bool {
 func (j journal) clean(chat int64, before time.Time) {
 	j.transaction(func(tx *sql.Tx) {
 		if before.IsZero() {
-			for _, t := range []string{"events", "decisions", "controls", "step_records", "discussion_memory", "memory_cursor"} {
+			for _, t := range []string{"events", "decisions", "controls", "step_records", "discussion_memory", "memory_cursor", "outbound_messages"} {
 				exec(tx, "DELETE FROM "+t+" WHERE chat=?", chat)
 			}
 			return
 		}
 		exec(tx, "DELETE FROM step_records WHERE chat=? AND updated_at<?", chat, before.Unix())
+		exec(tx, "DELETE FROM outbound_messages WHERE chat=? AND created_at<?", chat, before.Unix())
 		for _, t := range []string{"events", "decisions"} {
 			exec(tx, "DELETE FROM "+t+" WHERE chat=? AND julianday(json_extract(payload,'$.at'))<julianday(?)", chat, stamp(before))
 		}

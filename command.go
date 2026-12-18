@@ -85,6 +85,16 @@ func telegram(args []string) {
 		for _, entry := range j.memoryEntries(thread{chat, topic}, goal.Id, -1) {
 			fmt.Println(jsonText(entry))
 		}
+	case "outbound":
+		require(len(args) <= 2, "telegram outbound [количество]")
+		count := int64(20)
+		if len(args) == 2 {
+			count = number(args[1])
+			require(count >= 1 && count <= 100, "Укажите количество от 1 до 100")
+		}
+		for _, message := range j.outbound(chat, plus(time.Now(), -days*86400), int(count)) {
+			fmt.Println(jsonText(message))
+		}
 	case "steps", "decisions":
 		j.clean(chat, plus(time.Now(), -days*86400))
 		if action == "steps" {
@@ -177,7 +187,7 @@ func serve(j journal, chat int64, days int, active bool) {
 			_, err := time.Parse("15:04", s)
 			require(err == nil && len(s) == 5 && b.start < b.end, "Проверьте WORK_START и WORK_END")
 		}
-		b.send = func(topic, reply int64, text string) bool {
+		b.send = func(topic, reply int64, text string) int64 {
 			body := map[string]any{
 				"chat_id":              chat,
 				"reply_parameters":     map[string]int64{"message_id": reply},
@@ -187,8 +197,16 @@ func serve(j journal, chat int64, days int, active bool) {
 			if topic != 0 {
 				body["message_thread_id"] = topic
 			}
-			var response struct{ Ok bool }
-			return post(endpoint+"sendMessage", body, nil, 15, &response) == 200 && response.Ok
+			var response struct {
+				Ok     bool
+				Result struct {
+					MessageID int64 `json:"message_id"`
+				}
+			}
+			if post(endpoint+"sendMessage", body, nil, 15, &response) != 200 || !response.Ok {
+				return 0
+			}
+			return response.Result.MessageID
 		}
 	}
 	j.enable(chat, active)

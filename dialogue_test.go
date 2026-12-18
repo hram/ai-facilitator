@@ -43,6 +43,12 @@ func TestDialogue(t *testing.T) {
 		!strings.Contains(h.sent[0], "https://t.me/c/1234567890/1") {
 		t.Fatal(h.sent[0])
 	}
+	logged := h.db.outbound(h.chat, h.started, 20)
+	if len(logged) != 1 || logged[0].Kind != "dialogue" || logged[0].Text != h.sent[0] ||
+		logged[0].Topic != 7 || logged[0].ReplyTo != 3 || logged[0].MessageID != 1001 ||
+		logged[0].Delivery != "SENT" || !slices.Equal(logged[0].Sources, []string{"1"}) {
+		t.Fatalf("outbound journal: %+v", logged)
+	}
 	t.Log(h.sent[0])
 
 	h.queue = [][]update{{question}}

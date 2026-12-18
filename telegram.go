@@ -3,7 +3,6 @@ package main
 import (
 	"database/sql"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -52,7 +51,7 @@ type bot struct {
 	dialogue                       model
 	requests                       []dialogueRequest
 	poll                           func(int64, int) ([]update, bool)
-	send                           func(int64, int64, string) bool
+	send                           func(int64, int64, string) int64
 }
 
 func (b *bot) recent(e Event) bool { return !instant(e.At).Before(b.started) }
@@ -253,7 +252,11 @@ func (b *bot) ingest(u update) {
 	if c.reply != "" && b.recent(e) {
 		ctrl := b.db.control(b.chat)
 		if ctrl.enabled && (command || !ctrl.paused) {
-			b.send(e.Topic, m.Id, limit(c.reply, 4000))
+			kind := "agreement"
+			if command {
+				kind = "command"
+			}
+			b.sendRecorded(kind, e.Topic, m.Id, limit(c.reply, 4000), nil)
 		}
 	}
 }
@@ -311,8 +314,8 @@ AND (SELECT event_id FROM events WHERE chat=? AND kind='goal' ORDER BY sequence 
 			check(err)
 			claimed = n == 1
 		})
-		if claimed && !b.send(s.Topic, number(s.Confirmation), s.Id+": какой результат по шагу «"+limit(s.Text, 300)+"»?") {
-			fmt.Fprintln(os.Stderr, "Напоминание не подтверждено, повтора не будет.")
+		if claimed {
+			b.sendRecorded("reminder", s.Topic, number(s.Confirmation), s.Id+": какой результат по шагу «"+limit(s.Text, 300)+"»?", nil)
 		}
 	}
 }
@@ -444,10 +447,8 @@ func (b *bot) deliver(d Decision, g Event, h []Event) {
 	}
 	d.Delivery = "UNKNOWN"
 	id := b.db.record(d)
-	if b.send(d.Topic, reply, d.Question) {
+	if b.sendRecorded("initiative", d.Topic, reply, d.Question, d.Review.Sources) {
 		d.Delivery = "SENT"
 		exec(b.db, "UPDATE decisions SET payload=? WHERE sequence=?", jsonText(d), id)
-	} else {
-		fmt.Fprintln(os.Stderr, "Отправка не подтверждена. Автоматического повтора не будет.")
 	}
 }

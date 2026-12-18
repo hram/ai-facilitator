@@ -202,7 +202,7 @@ func (b *bot) answerRequests() bool {
 			}
 			text += "\n\nИсточники\n" + strings.Join(sources, "\n")
 		}
-		b.send(r.event.Topic, r.messageID, text)
+		b.sendRecorded("dialogue", r.event.Topic, r.messageID, text, reply.Sources)
 	}
 	return true
 }
