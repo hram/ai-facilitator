@@ -244,7 +244,7 @@ RETENTION_DAYS по умолчанию равен 14. Записи чата, в�
 ## Сборка и проверки
 
 ```sh
-CGO_ENABLED=0 go build -p 1 -o build/facilitator .
+CGO_ENABLED=0 go build -p 1 -o build/facilitator ./cmd/facilitator
 go test -p 1 -count=1 ./...
 ./facilitator replay examples/self.jsonl
 ./facilitator replay examples/offtopic.jsonl

@@ -7,7 +7,7 @@
 Запускайте команды по очереди из корня проекта с Go 1.26 или новее. Первый запуск go build загружает зависимости. Тесты не используют секреты, модель или сеть. Не пересобирайте установленный дистрибутив во время работы CLI.
 
 ```sh
-CGO_ENABLED=0 go build -p 1 -o build/facilitator .
+CGO_ENABLED=0 go build -p 1 -o build/facilitator ./cmd/facilitator
 go test -p 1 -count=1 ./...
 ./facilitator replay examples/deadlock.jsonl --analyst fixtures/deadlock.jsonl --arbiter fixtures/speak.jsonl
 ./facilitator telegram demo-mvp

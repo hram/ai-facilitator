@@ -2,8 +2,11 @@
 !Dockerfile
 !go.mod
 !go.sum
-!/*.go
-*_test.go
+**/*_test.go
+!cmd/
+!cmd/**
+!internal/
+!internal/**
 !prompts/
 !prompts/**
 !skills/
