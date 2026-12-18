@@ -20,6 +20,8 @@ func TestDialogue(t *testing.T) {
 	h.started = plus(h.clock, -60)
 	history := h.msg(1, 21, "Первый вариант отклонили: он требует платной лицензии.")
 	history.Message.Date -= 10
+	history.Message.From.FirstName = "Анна"
+	history.Message.From.LastName = "Смирнова"
 	otherTopic := h.msg(2, 21, "Данные другой темы")
 	otherTopic.Message.Topic = 8
 	question := dialogueUpdate(h, 3, "💬 @demo_bot Почему мы отказались от первого варианта?")
@@ -29,18 +31,18 @@ func TestDialogue(t *testing.T) {
 		if in.Request != "💬   Почему мы отказались от первого варианта?" {
 			t.Fatalf("question: %q", in.Request)
 		}
-		if len(in.Messages) != 1 || in.Messages[0].Id != "1" {
+		if len(in.Messages) != 1 || in.Messages[0].Id != "1" || in.Messages[0].AuthorName != "Анна Смирнова" {
 			t.Fatalf("history: %v", in.Messages)
 		}
-		return modelCompletion{text: `{"answer":"Первый вариант требовал платной лицензии.","sources":["1"]}`}
+		return modelCompletion{text: `{"answer":"Анна Смирнова уточнила, что первый вариант требовал платной лицензии (1).","sources":["1"]}`}
 	}
 
 	h.queue = [][]update{{history, otherTopic, question}}
 	if !h.step(0) || calls != 1 || !slices.Equal(h.replies, []int64{3}) {
 		t.Fatalf("calls=%d, replies=%v", calls, h.replies)
 	}
-	if !strings.Contains(h.sent[0], "Первый вариант требовал платной лицензии.") ||
-		!strings.Contains(h.sent[0], "https://t.me/c/1234567890/1") {
+	if !strings.Contains(h.sent[0], "Анна Смирнова уточнила, что первый вариант требовал платной лицензии.") ||
+		!strings.Contains(h.sent[0], "Анна Смирнова · https://t.me/c/1234567890/1") || strings.Contains(h.sent[0], "(1)") {
 		t.Fatal(h.sent[0])
 	}
 	logged := h.db.outbound(h.chat, h.started, 20)

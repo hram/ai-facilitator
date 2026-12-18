@@ -96,37 +96,68 @@ func (b *bot) cancelRequest(id int64) {
 
 func (b *bot) dialogueHistory(r dialogueRequest) []Event {
 	cutoff := plus(b.now(), -86400*b.days)
-	return slices.DeleteFunc(b.db.history(r.event.Chat, r.event.Topic), func(e Event) bool {
+	var history []Event
+	if r.groupScope() {
+		history = b.db.groupHistory(r.event.Chat)
+	} else {
+		history = b.db.history(r.event.Chat, r.event.Topic)
+	}
+	slices.SortStableFunc(history, func(a, b Event) int { return instant(a.At).Compare(instant(b.At)) })
+	history = slices.DeleteFunc(history, func(e Event) bool {
 		return instant(e.At).Before(cutoff)
 	})
+	return namesFromTopic(history)
 }
 
 func (b *bot) draftAnswer(r dialogueRequest, goal Event, history []Event) dialogueAnswer {
-	switch {
-	case r.question == "":
+	if r.question == "" {
 		return dialogueAnswer{Answer: "Задайте вопрос после упоминания, например «Почему мы отказались от первого варианта?»"}
-	case len(history) == 0:
-		return dialogueAnswer{Answer: "В доступной истории этой темы пока нет сообщений для ответа."}
+	}
+	now := b.now()
+	period, info := dialoguePeriod(r.question, now, b.z)
+	if info != "" {
+		return dialogueAnswer{Answer: info}
+	}
+	if period != nil {
+		history = slices.DeleteFunc(slices.Clone(history), func(e Event) bool { return !inPeriod(instant(e.At), *period) })
+	}
+	if len(history) == 0 {
+		if period != nil && period.From.Before(plus(now, -86400*b.days)) {
+			return dialogueAnswer{Answer: fmt.Sprintf("За запрошенный период нет доступных сообщений. История хранится %d дней.", b.days)}
+		}
+		switch r.scopeLabel() {
+		case "группа":
+			return dialogueAnswer{Answer: "В доступной истории группы за этот период нет сообщений."}
+		default:
+			return dialogueAnswer{Answer: "В доступной истории этой темы за этот период нет сообщений."}
+		}
 	}
 	in := Input{
+		Scope:              r.scopeLabel(),
+		Period:             period,
 		Request:            r.question,
-		Memory:             b.topicMemory(r.event.key(), goal.Id, history),
+		Memory:             b.requestMemory(r, goal.Id, history),
 		TimeZone:           b.z.String(),
 		Goal:               goal.Text,
 		Criterion:          goal.Criterion,
 		Deadline:           goal.Deadline,
-		Now:                stamp(b.now()),
+		Now:                stamp(now),
 		OpenQuestions:      []string{},
 		ConfirmedDecisions: []string{},
 	}
 	if b.compact {
-		in.Progress = b.contextSteps(r.event.key(), goal.Id)
+		if period == nil && !r.groupScope() {
+			in.Progress = b.contextSteps(r.event.key(), goal.Id)
+		}
 		in = in.compactHistory(history)
 	} else {
 		in.Messages = in.recentHistory(history)
 	}
+	if period != nil && period.From.Before(plus(now, -86400*b.days)) {
+		in.ContextTruncated = true
+	}
 	if len(in.Messages) == 0 {
-		return dialogueAnswer{Answer: "В доступной истории этой темы недостаточно данных для ответа."}
+		return dialogueAnswer{Answer: "Доступный фрагмент истории не помещается в запрос."}
 	}
 
 	var diagnostics []string
@@ -148,10 +179,11 @@ func (b *bot) draftAnswer(r dialogueRequest, goal Event, history []Event) dialog
 		}
 		if !dialogueEvidence(reply.Sources, in) {
 			return dialogueAnswer{
-				Answer:      "В доступной истории этой темы недостаточно данных для ответа.",
+				Answer:      "В доступном фрагменте переписки недостаточно данных для ответа.",
 				Diagnostics: append(diagnostics, "dialogue_insufficient_sources"),
 			}
 		}
+		reply.Answer = withoutSourceNumbers(reply.Answer, reply.Sources)
 		reply.Sources = reply.Sources[:min(5, len(reply.Sources))]
 		reply.Diagnostics = diagnostics
 		return reply
@@ -264,10 +296,12 @@ func (b *bot) answerRequests() bool {
 				if r.summary {
 					prefix = fmt.Sprintf("[%d] ", i+1)
 				}
-				if r.linkPrefix == "" {
-					sources = append(sources, prefix+fmt.Sprintf("№%s", id))
-				} else {
-					sources = append(sources, prefix+r.linkPrefix+id)
+				if index := slices.IndexFunc(history, func(e Event) bool { return e.Id == id }); index >= 0 {
+					e := history[index]
+					if e.AuthorName != "" {
+						prefix += e.AuthorName + " · "
+					}
+					sources = append(sources, prefix+r.sourceLabel(e))
 				}
 			}
 			text += "\n\nИсточники\n" + strings.Join(sources, "\n")

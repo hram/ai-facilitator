@@ -60,19 +60,20 @@ func TestTelegramSummary(t *testing.T) {
 	h.started = plus(h.clock, -60)
 	old := h.msg(1, 21, "Договорились сравнить первый вариант.")
 	old.Message.Date -= 10
+	old.Message.From.FirstName = "Анна"
 	other := h.msg(2, 21, "Другая тема")
 	other.Message.Topic = 8
 	cmd := h.msg(3, 22, "/summary@demo_bot day")
 	h.queue = [][]update{{old, other, cmd}}
 	h.summaryModel = func(in Input) (string, bool) {
-		if in.Period == nil || in.Period.Kind != "day" || len(in.Messages) != 1 || in.Messages[0].Id != "1" {
+		if in.Period == nil || in.Period.Kind != "day" || len(in.Messages) != 1 || in.Messages[0].Id != "1" || in.Messages[0].AuthorName != "Анна" {
 			t.Fatalf("summary input %+v", in)
 		}
-		return `{"items":[{"section":"decision","text":"Сравнить первый вариант","sources":["1"]}]}`, true
+		return `{"items":[{"section":"decision","text":"Анна предложила сравнить первый вариант (1)","sources":["1"]}]}`, true
 	}
 	if !h.step(0) || !slices.Equal(h.replies, []int64{3}) ||
-		!strings.Contains(h.sent[0], "Сравнить первый вариант [1]") ||
-		!strings.Contains(h.sent[0], "[1] №1") {
+		!strings.Contains(h.sent[0], "Анна предложила сравнить первый вариант [1]") ||
+		!strings.Contains(h.sent[0], "[1] Анна · №1") {
 		t.Fatal(h.sent)
 	}
 	if got := h.db.outbound(h.chat, h.started, 1); len(got) != 1 || got[0].Kind != "summary" {

@@ -155,6 +155,7 @@ func serve(j journal, chat int64, days int, active bool) {
 	defer closeResource(lock)
 	require(syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil, "Бот уже запущен на этой машине")
 	endpoint := "https://api.telegram.org/bot" + token + "/"
+	b.detectChatLayout(endpoint)
 	b.poll = func(offset int64, timeout int) ([]update, bool) {
 		var result struct {
 			Ok     bool

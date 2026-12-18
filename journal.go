@@ -133,6 +133,10 @@ func (j journal) history(chat, topic int64) []Event {
 	return h
 }
 
+func (j journal) groupHistory(chat int64) []Event {
+	return rows[Event](j, "events WHERE chat=? AND kind='message' ORDER BY sequence", chat)
+}
+
 func (j journal) steps(chat int64) []Step {
 	ss := rows[Step](j, "step_records WHERE chat=? AND record_id LIKE 'S%' ORDER BY updated_at,rowid", chat)
 	for i := range ss {

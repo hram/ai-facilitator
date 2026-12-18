@@ -15,10 +15,13 @@ type message struct {
 		Id       int64
 		Type     string
 		Username string
+		IsForum  bool `json:"is_forum"`
 	}
 	From struct {
-		Id  int64
-		Bot bool `json:"is_bot"`
+		Id        int64
+		Bot       bool   `json:"is_bot"`
+		FirstName string `json:"first_name"`
+		LastName  string `json:"last_name"`
 	}
 	Sender   any `json:"sender_chat"`
 	Entities []messageEntity
@@ -51,6 +54,8 @@ type bot struct {
 	dialogue                       completion
 	summaryModel                   model
 	compact                        bool
+	chatLayoutKnown                bool
+	forum                          bool
 	requests                       []dialogueRequest
 	poll                           func(int64, int) ([]update, bool)
 	send                           func(int64, int64, string) int64
@@ -185,6 +190,13 @@ func (b *bot) ingest(u update) {
 	command := false
 	if m != nil && m.Chat.Id == b.chat && one(m.Chat.Type, "group", "supergroup") &&
 		m.From.Id != 0 && m.From.Id != b.id && m.Id > 0 && trim(m.Text) != "" {
+		if !b.chatLayoutKnown || m.Chat.IsForum {
+			b.applyChatLayout(m.Chat.IsForum)
+		}
+		topic := int64(0)
+		if b.forum {
+			topic = m.Topic
+		}
 		date := m.Date
 		if m.Edited != 0 {
 			date = m.Edited
@@ -192,14 +204,15 @@ func (b *bot) ingest(u update) {
 		at := time.Unix(date, 0)
 		if !at.Before(plus(b.now(), -86400*b.days)) {
 			e = Event{
-				Id:       fmt.Sprint(m.Id),
-				Chat:     b.chat,
-				Topic:    m.Topic,
-				Author:   fmt.Sprint(m.From.Id),
-				Kind:     "message",
-				At:       stamp(at),
-				Text:     m.Text,
-				UpdateId: id,
+				Id:         fmt.Sprint(m.Id),
+				Chat:       b.chat,
+				Topic:      topic,
+				Author:     fmt.Sprint(m.From.Id),
+				AuthorName: m.authorName(),
+				Kind:       "message",
+				At:         stamp(at),
+				Text:       m.Text,
+				UpdateId:   id,
 			}
 			if m.Reply.Id != 0 {
 				e.ReplyTo = fmt.Sprint(m.Reply.Id)

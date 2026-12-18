@@ -69,6 +69,7 @@ func (h *harness) msg(id, author int64, text string) update {
 	m := &message{Id: id, Topic: 7, Text: text, Date: h.clock.Unix()}
 	m.Chat.Id = h.chat
 	m.Chat.Type = "supergroup"
+	m.Chat.IsForum = true
 	m.From.Id = author
 	return update{Id: &id, Message: m}
 }

@@ -11,7 +11,7 @@ import (
 //go:embed prompts/summary-v1.txt
 var summaryPrompt string
 
-const summaryHelp = "Сводка текущей темы: /summary discussion, /summary day, /summary week или /summary sprint ГГГГ-ММ-ДД ГГГГ-ММ-ДД."
+const summaryHelp = "Команды: /summary discussion, /summary day, /summary week, /summary sprint ГГГГ-ММ-ДД ГГГГ-ММ-ДД. Для всей группы добавьте group, например /summary group day."
 
 type summaryWindow struct {
 	Kind  string    `json:"kind"`
@@ -90,19 +90,23 @@ func (b *bot) draftSummary(r dialogueRequest, goal Event, history []Event) dialo
 	now := b.now()
 	history = slices.Clone(history)
 	slices.SortStableFunc(history, func(a, b Event) int { return instant(a.At).Compare(instant(b.At)) })
-	period, info := summaryPeriod(r.question, history, now, b.z)
+	args := strings.Fields(r.question)
+	if r.groupScope() {
+		args = args[1:]
+	}
+	period, info := summaryPeriod(strings.Join(args, " "), history, now, b.z)
 	if info != "" {
 		return dialogueAnswer{Answer: info}
 	}
 	history = slices.DeleteFunc(history, func(e Event) bool { return !inPeriod(instant(e.At), period) })
 	if len(history) == 0 {
-		return dialogueAnswer{Answer: "В доступной истории этой темы нет сообщений за указанный период."}
+		return dialogueAnswer{Answer: "В выбранной области нет доступных сообщений за указанный период."}
 	}
-	in := Input{TimeZone: b.z.String(), Now: stamp(now), Period: &period, Request: "Сводка обсуждения"}
+	in := Input{TimeZone: b.z.String(), Now: stamp(now), Period: &period, Request: "Сводка обсуждения", Scope: r.scopeLabel()}
 	if goal.Id != "" && instant(goal.At).Before(period.Until) {
 		in.Goal, in.Criterion, in.Deadline = goal.Text, goal.Criterion, goal.Deadline
 	}
-	in.Memory = b.topicMemory(r.event.key(), goal.Id, history)
+	in.Memory = b.requestMemory(r, goal.Id, history)
 	in = in.compactHistory(history)
 	if len(in.Messages) == 0 {
 		return dialogueAnswer{Answer: "Не хватает доступной истории для сводки."}
@@ -116,7 +120,7 @@ func (b *bot) draftSummary(r dialogueRequest, goal Event, history []Event) dialo
 	}
 	reply := dialogueAnswer{}
 	parts := make([]string, 0, len(result.Items)+2)
-	parts = append(parts, fmt.Sprintf("Сводка темы за %s — %s (%s)", period.From.In(b.z).Format("02.01 15:04"), period.Until.In(b.z).Format("02.01 15:04"), b.z))
+	parts = append(parts, fmt.Sprintf("Сводка · %s · %s — %s (%s)", r.scopeLabel(), period.From.In(b.z).Format("02.01 15:04"), period.Until.In(b.z).Format("02.01 15:04"), b.z))
 	if partial {
 		parts = append(parts, "Сводка по доступным фрагментам истории.")
 	}
@@ -133,7 +137,7 @@ func (b *bot) draftSummary(r dialogueRequest, goal Event, history []Event) dialo
 			}
 			refs = append(refs, fmt.Sprint(slices.Index(reply.Sources, id)+1))
 		}
-		parts = append(parts, "• "+label+" — "+trim(v.Text)+" ["+strings.Join(refs, ", ")+"]")
+		parts = append(parts, "• "+label+" — "+trim(withoutSourceNumbers(v.Text, v.Sources))+" ["+strings.Join(refs, ", ")+"]")
 	}
 	reply.Answer = strings.Join(parts, "\n")
 	return reply

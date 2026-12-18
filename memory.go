@@ -81,6 +81,14 @@ func (j journal) memoryEntries(k thread, goal string, count int) []memoryEntry {
     )`, k.chat, k.topic, goal, count)
 }
 
+func (j journal) groupMemory(chat int64, goal string, count int) []memoryEntry {
+	return rows[memoryEntry](j, `(
+        SELECT json_set(payload,'$.id',id,'$.supersedes',NULL) AS payload
+        FROM discussion_memory WHERE chat=? AND goal=? AND replaced_by IS NULL
+        ORDER BY id DESC LIMIT ?
+    )`, chat, goal, count)
+}
+
 func (j journal) memoryOffset(k thread, goal string) int64 {
 	return scalar[int64](j, "SELECT update_id FROM memory_cursor WHERE chat=? AND topic=? AND goal=?", k.chat, k.topic, goal)
 }

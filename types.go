@@ -7,6 +7,7 @@ type Event struct {
 	Kind               string   `json:"kind"`
 	Topic              int64    `json:"topic,omitempty"`
 	Author             string   `json:"author,omitempty"`
+	AuthorName         string   `json:"authorName,omitempty"`
 	Text               string   `json:"text,omitempty"`
 	ReplyTo            string   `json:"replyTo,omitempty"`
 	Criterion          string   `json:"criterion,omitempty"`
@@ -86,6 +87,7 @@ type Feedback struct {
 }
 
 type Input struct {
+	Scope              string         `json:"scope,omitempty"`
 	ResponseCorrection string         `json:"responseCorrection,omitempty"`
 	Progress           []contextStep  `json:"progress,omitempty"`
 	Period             *summaryWindow `json:"period,omitempty"`
