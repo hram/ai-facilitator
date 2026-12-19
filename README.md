@@ -1,27 +1,35 @@
 # AI Facilitator
 
-**Telegram-бот, который помогает команде договориться о следующем шаге.**
+English · [Русский](README.ru.md)
 
-Обсуждение третий раз возвращается к одним и тем же аргументам? Позовите бота прямо в чате.
+**A Telegram bot that helps teams agree on what to do next.**
 
-> @бот Мы снова спорим, какой вариант выбрать. Помоги понять, что нам нужно проверить, чтобы решить.
+Is the discussion going in circles? Mention the bot right in the chat.
 
-Бот выделит, где расходятся позиции, и предложит один нейтральный вопрос или небольшой эксперимент. Решение остаётся за командой.
+> @bot We're debating the same options again. What could we test to help us decide?
 
-## Чем помогает
+The bot identifies where people disagree and suggests a neutral question or a small experiment. The team makes the decision.
 
-- **Сдвинуть обсуждение с места.** Бот разбирает разногласия по запросу, а в активном режиме может сам задать вопрос, когда разговор зашёл в тупик.
-- **Восстановить ход решения.** Сводки и ответы по переписке помогают понять, о чём договорились, какие варианты отклонили и почему. Ответы опираются на исходные сообщения.
-- **Довести следующий шаг до результата.** Участник подтверждает, что берёт задачу, при желании просит напомнить и фиксирует результат в той же теме.
-- **Улучшить совместную работу.** Бот помогает провести ретроспективу и сформулировать правила команды, которые ведущий может подтвердить.
+## What it helps with
 
-## Попробовать локально
+- **Get a stuck discussion moving.** Ask the bot to unpack a disagreement. In active mode, it can also ask a question when a discussion stalls.
+- **Trace a decision.** Use summaries and answers grounded in the original messages to see what the team agreed on, which options it ruled out, and why.
+- **Follow through on commitments.** A teammate can confirm a task, opt in to a reminder, and record the result in the same topic.
+- **Improve how the team works.** Run a retrospective or draft a team working agreement for the facilitator to confirm.
 
-Из корня репозитория с Go 1.26+ запустите `./facilitator telegram demo-mvp`. Два синтетических диалога показывают, когда бот задаёт вопрос и когда команда справляется сама. Для демонстрации не нужны Telegram-бот и ключ модели.
+## Try it locally
 
-## Документация
+With Go 1.26 or later, run `./facilitator telegram demo-mvp` from the repository root. Two simulated conversations show when the bot steps in and when the team moves forward on its own. The demo requires no Telegram bot token or model API key.
 
-- [Руководство для команды](docs/user-guide.md) — обращения к боту, команды, шаги и договорённости.
-- [Запуск и эксплуатация в Telegram](docs/telegram.md) — тестовая группа, режимы, журналы и хранение данных.
-- [Пилот с Docker Compose](docs/pilot.md) — подготовка команды, критерии допуска и отчёт по спринту.
-- [Демонстрации и локальные проверки](docs/local-testing.md) — сборка, replay, формат JSONL и оценка ответов модели.
+## Documentation
+
+The following guides are in Russian.
+
+- [Team user guide](docs/user-guide.md) — chat commands, commitments, and working agreements.
+- [Telegram setup and operations](docs/telegram.md) — test groups, operating modes, logs, and data retention.
+- [Pilot with Docker Compose](docs/pilot.md) — team preparation, readiness criteria, and sprint reporting.
+- [Demos and local testing](docs/local-testing.md) — builds, replay, the JSONL format, and model evaluation.
+
+## License
+
+Distributed under the [MIT License](LICENSE).
